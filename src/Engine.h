@@ -127,8 +127,8 @@ struct Layout {
 QFont buildFont(const Spec &spec, double sizePt);
 Layout computeLayout(const Spec &spec);
 
-// True when the text needs glyphs that only a colour bitmap font provides.
-// Those cannot be embedded into a PDF — such labels are rendered as an image.
+// True when Qt draws some of the text with a colour font. Those glyphs do not
+// survive the trip into a PDF — such labels are rendered as an image.
 bool needsRasterGlyphs(const Spec &spec);
 
 // Draws the label lying down: x runs along the tape, y across it, origin top left.

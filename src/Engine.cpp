@@ -1,9 +1,8 @@
 #include "Engine.h"
 
 #include <QCoreApplication>
-#include <QFontDatabase>
 #include <QFontMetricsF>
-#include <QHash>
+#include <QGlyphRun>
 #include <QRawFont>
 #include <QMarginsF>
 #include <QPageLayout>
@@ -11,6 +10,7 @@
 #include <QPainter>
 #include <QPdfWriter>
 #include <QSizeF>
+#include <QTextLayout>
 
 #include <algorithm>
 
@@ -172,35 +172,28 @@ QFont buildFont(const Spec &spec, double sizePt)
 
 bool needsRasterGlyphs(const Spec &spec)
 {
-    // Guessing by code point does not work: ⚡ (U+26A1) sits well below the
-    // pictograph blocks yet still comes from the colour font, while ★ (U+2605) is
-    // a plain outline. So ask the fonts instead — if no outline family can draw a
-    // character, only the colour bitmap font is left and the PDF would lose it.
-    static QHash<QString, QRawFont> cache;
-    const QStringList families = {spec.family,
-                                  QStringLiteral("Noto Sans Symbols2"),
-                                  QStringLiteral("Symbola"),
-                                  QStringLiteral("Noto Emoji"),
-                                  QStringLiteral("DejaVu Sans")};
-    const QStringList installed = QFontDatabase::families();
-
-    for (const uint ucs4 : spec.text.toUcs4()) {
-        if (ucs4 < 0x80 || QChar::isSpace(ucs4))
+    // Neither the code point nor the list of installed fonts answers this: ⚡
+    // (U+26A1) sits well below the pictograph blocks and ★ (U+2605) is a plain
+    // outline, and Qt gives a character with emoji presentation to the colour
+    // font even when an outline family listed before it has the glyph. So shape
+    // the text the way render() will and look at the fonts Qt really picked.
+    const QFont font = buildFont(spec, 12.0);
+    for (const QString &line : spec.lines()) {
+        bool plain = true;
+        for (const QChar c : line)
+            plain = plain && c.unicode() < 0x80;
+        if (plain)
             continue;
-        bool drawable = false;
-        for (const QString &family : families) {
-            if (family.isEmpty() || !installed.contains(family))
-                continue;
-            QRawFont &raw = cache[family];
-            if (!raw.isValid())
-                raw = QRawFont::fromFont(QFont(family));
-            if (raw.isValid() && raw.supportsCharacter(ucs4)) {
-                drawable = true;
-                break;
-            }
+        QTextLayout shaped(line, font);
+        shaped.beginLayout();
+        shaped.createLine();
+        shaped.endLayout();
+        for (const QGlyphRun &run : shaped.glyphRuns()) {
+            const QRawFont raw = run.rawFont();
+            for (const char *table : {"COLR", "CBDT", "sbix", "SVG "})
+                if (!raw.fontTable(table).isEmpty())
+                    return true;
         }
-        if (!drawable)
-            return true;
     }
     return false;
 }

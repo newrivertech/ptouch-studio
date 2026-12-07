@@ -10,6 +10,7 @@
 #include "Snmp.h"
 #include "Status.h"
 
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QImage>
 #include <QProcess>
@@ -211,7 +212,19 @@ void testGlyphDetection()
 
     Spec emoji;
     emoji.text = QStringLiteral("🔧 Tool");
-    check(needsRasterGlyphs(emoji), "pictographs need the image path");
+    // Only a machine with a colour emoji font can show the difference.
+    bool colourFont = false;
+    for (const QString &family : QFontDatabase::families())
+        colourFont = colourFont || family.contains(QLatin1String("Color Emoji"));
+    if (colourFont) {
+        check(needsRasterGlyphs(emoji), "pictographs need the image path");
+        // DejaVu Sans has an outline for this one, Qt takes the colour glyph anyway.
+        Spec bolt;
+        bolt.text = QStringLiteral("⚡ Mains");
+        check(needsRasterGlyphs(bolt), "emoji with an outline twin need the image path");
+    } else {
+        std::printf("skip  pictographs need the image path (no colour emoji font installed)\n");
+    }
 
     // The image has to carry actual ink, otherwise the emoji silently vanishes.
     const Layout l = computeLayout(emoji);

@@ -227,8 +227,10 @@ still working.
 **Colour emoji.** Qt happily draws them on screen, but a PDF cannot carry colour
 bitmap glyphs — they disappear on the way to the printer without any error. Which
 characters are affected cannot be decided by code point (⚡ U+26A1 comes from the
-colour font, ★ U+2605 does not), so the fonts are asked directly: if no outline
-family can draw a character, the whole label goes out as an image.
+colour font, ★ U+2605 does not), nor by which fonts are installed (Qt gives an
+emoji to the colour font even when an outline family has the glyph), so the text
+is shaped first: if any of it lands in a colour font, the whole label goes out
+as an image.
 
 **Font scaling.** Qt converts point sizes against the device resolution. Scaling
 the coordinate system on top of that for a 600 dpi PDF makes text come out 600/72
