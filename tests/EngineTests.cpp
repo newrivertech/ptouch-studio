@@ -222,6 +222,21 @@ void testGlyphDetection()
         Spec bolt;
         bolt.text = QStringLiteral("⚡ Mains");
         check(needsRasterGlyphs(bolt), "emoji with an outline twin need the image path");
+
+        // Qt keeps a colour glyph's unhinted advance in 16 bits of 26.6 fixed
+        // point: from 512 px on it wraps and the emoji lands on its neighbours.
+        for (const double sizePt : {20.0, 60.0, 100.0}) {
+            Spec word;
+            word.tapeMm = 36.0;
+            word.autoSize = false;
+            word.sizePt = sizePt;
+            word.text = QStringLiteral("Tool");
+            Spec both = word;
+            both.text = QStringLiteral("🔧 Tool");
+            const double extra = computeLayout(both).textWidth - computeLayout(word).textWidth;
+            check(extra > sizePt && extra < 2.0 * sizePt,
+                  QStringLiteral("emoji takes its width at %1 pt (%2 pt)").arg(sizePt).arg(extra, 0, 'f', 1));
+        }
     } else {
         std::printf("skip  pictographs need the image path (no colour emoji font installed)\n");
     }

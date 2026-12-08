@@ -165,6 +165,11 @@ QFont buildFont(const Spec &spec, double sizePt)
                    QStringLiteral("Noto Emoji"),
                    QStringLiteral("Noto Color Emoji")});
     f.setPixelSize(std::max(1, int(qRound(sizePt * UnitsPerPt))));
+    // Not for the look of it: without hinting Qt keeps a colour glyph's advance
+    // in 16 bits of 26.6 fixed point, which wraps at 512 px — a 42 pt emoji here —
+    // and puts the emoji on top of its neighbours. Hinted advances are whole
+    // pixels in the same 16 bits, good for any size a tape can take.
+    f.setHintingPreference(QFont::PreferFullHinting);
     f.setBold(spec.bold);
     f.setItalic(spec.italic);
     return f;
