@@ -1,15 +1,22 @@
 // Handing a job to CUPS and following it through to the end.
 //
 // The job is not done when `lp` returns — the label still has to travel over the
-// Bluetooth link and through the tape feed. The interface needs that real end so
-// nobody hits Print several times thinking nothing happened.
+// link and through the tape feed. The interface needs that real end so nobody
+// hits Print several times thinking nothing happened. Over Bluetooth the CUPS
+// backend waits for the printer; on the network the queue is empty a second
+// after `lp`, so there the printer itself is asked (`device` = snmp://host)
+// until it is idle again. Without a network device the queue alone decides.
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QTimer>
 
 #include "Engine.h"
+#include "Status.h"
+
+#include <optional>
 
 namespace ptouch {
 
@@ -18,9 +25,11 @@ class PrintJob : public QObject {
 public:
     explicit PrintJob(QObject *parent = nullptr);
 
-    void start(const Spec &spec, const Layout &layout, const QString &printer);
+    void start(const Spec &spec, const Layout &layout, const QString &printer,
+               const QString &device = QString());
     // A run of labels as one job; all layouts share one length (see Batch.h).
-    void start(const QList<Spec> &specs, const QList<Layout> &layouts, const QString &printer);
+    void start(const QList<Spec> &specs, const QList<Layout> &layouts, const QString &printer,
+               const QString &device = QString());
     bool running() const { return m_timer.isActive(); }
 
 signals:
@@ -29,12 +38,18 @@ signals:
 
 private:
     void poll();
+    void pollPrinter();
+    void succeed(const QString &note = QString());
     void done(bool ok, const QString &message);
 
     QTimer m_timer;
     QString m_printer;
     QString m_jobId;
     QString m_pdfPath;
+    QString m_device;
+    double m_tapeMm = 0;                 // length of the whole job
+    std::optional<PrintWatch> m_watch;   // set once the queue has let the job go
+    QElapsedTimer m_watchClock;
     int m_elapsed = 0;
     int m_copies = 1;
 };
@@ -46,8 +61,9 @@ struct PrintResult {
     int lengthPt = 0;
 };
 PrintResult printAndWait(const Spec &spec, const Layout &layout, const QString &printer,
-                         int timeoutSeconds = 180);
+                         const QString &device = QString(), int timeoutSeconds = 180);
 PrintResult printAndWait(const QList<Spec> &specs, const QList<Layout> &layouts,
-                         const QString &printer, int timeoutSeconds = 180);
+                         const QString &printer, const QString &device = QString(),
+                         int timeoutSeconds = 180);
 
 } // namespace ptouch

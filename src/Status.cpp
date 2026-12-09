@@ -212,6 +212,60 @@ Status decodeStatus(const QByteArray &d)
     return s;
 }
 
+PrintWatch::PrintWatch(int timeoutMs, int quietMs) : m_timeoutMs(timeoutMs), m_quietMs(quietMs)
+{
+}
+
+PrintWatch::State PrintWatch::feed(const Status &status, int elapsedMs)
+{
+    if (m_state != State::Waiting)
+        return m_state;
+
+    if (!status.error.isEmpty()) {
+        // A lost datagram happens; a printer that stays silent has been switched
+        // off or unplugged, and nothing more will be learnt from it.
+        if (++m_missed >= 3) {
+            m_state = State::GaveUp;
+            m_message = QStringLiteral("the printer stopped answering (%1)").arg(status.error);
+        }
+        return m_state;
+    }
+    m_missed = 0;
+
+    if (status.reportsError()) {
+        m_state = State::Failed;
+        m_message = status.errors.isEmpty() ? QStringLiteral("the printer reports an error")
+                                            : status.errors.join(QStringLiteral(", "));
+        return m_state;
+    }
+
+    if (status.printing()) {
+        m_seenPrinting = true;
+        m_idleInARow = 0;
+        if (elapsedMs >= m_timeoutMs) {
+            m_state = State::GaveUp;
+            m_message = QStringLiteral("the printer was still printing after %1 s")
+                            .arg(elapsedMs / 1000);
+        }
+        return m_state;
+    }
+
+    // Idle. Once is not enough: between the labels of a run the machine may
+    // drop out of the printing phase for a moment, and before it has started
+    // on the job it is idle as well.
+    ++m_idleInARow;
+    if ((m_seenPrinting && m_idleInARow >= 2) || (!m_seenPrinting && elapsedMs >= m_quietMs))
+        m_state = State::Done;
+    return m_state;
+}
+
+int printWatchTimeoutMs(double tapeMm)
+{
+    // The slowest P-touch manages about 10 mm/s; half of that, plus time to
+    // start, feed and cut.
+    return 20000 + int(std::max(0.0, tapeMm) / 5.0 * 1000.0);
+}
+
 Status queryStatus(const QString &device, int timeoutMs)
 {
     if (isNetworkDevice(device))

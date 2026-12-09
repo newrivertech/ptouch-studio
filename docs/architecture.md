@@ -140,9 +140,16 @@ nothing at all. The queue still names its model (`printer-make-and-model`), so
 the device stays `snmp://host` and the status reads "does not answer — printer
 switched on?" instead of falling back to a Bluetooth port that was never set up.
 
-Verified on a PT-P950NW with 24 and 36 mm tape over Ethernet. Not yet handled:
-the job counts as printed when CUPS has delivered it, while the printer is still
-feeding and cutting — the wait the `rfcomm:` backend does is missing on this link.
+CUPS' `socket:` backend is done as soon as the bytes have left, about a second
+after `lp`, while the printer is still printing, feeding and cutting. So once
+the queue has let the job go, `PrintWatch` (`Status.h`) asks the printer every
+half second and the job counts as printed when it is idle twice in a row after
+having printed — or has stayed idle for 2.5 s, for a label done before the first
+question. An error reported on the way fails the job with the printer's own
+words; a printer that stops answering, or is still printing at the time limit
+(20 s plus a second per 5 mm of tape), ends it as "delivered, end not confirmed".
+
+Verified on a PT-P950NW with 24 and 36 mm tape over Ethernet.
 
 ## The cutter sits behind the print head
 

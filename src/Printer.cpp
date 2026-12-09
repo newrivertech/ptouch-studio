@@ -16,6 +16,20 @@ namespace {
 
 constexpr int PollIntervalMs = 1000;
 constexpr int TimeoutSeconds = 180;
+// Asking the printer is one datagram each way, so it can be done more often
+// than asking CUPS — and the answer must not hold up the interface for long.
+constexpr int WatchIntervalMs = 500;
+constexpr int WatchReplyMs = 700;
+
+double jobTapeMm(const PageSize &page, int labels)
+{
+    return page.heightPt / PtPerMm * labels;
+}
+
+QString deliveredOnly(const QString &reason)
+{
+    return QStringLiteral("Job delivered, but its end could not be confirmed: %1.").arg(reason);
+}
 
 QString runCommand(const QString &program, const QStringList &args,
                    int *exitCode = nullptr, int timeoutMs = 20000)
@@ -128,13 +142,14 @@ PrintJob::PrintJob(QObject *parent) : QObject(parent)
     connect(&m_timer, &QTimer::timeout, this, &PrintJob::poll);
 }
 
-void PrintJob::start(const Spec &spec, const Layout &layout, const QString &printer)
+void PrintJob::start(const Spec &spec, const Layout &layout, const QString &printer,
+                     const QString &device)
 {
-    start(QList<Spec>{spec}, QList<Layout>{layout}, printer);
+    start(QList<Spec>{spec}, QList<Layout>{layout}, printer, device);
 }
 
 void PrintJob::start(const QList<Spec> &specs, const QList<Layout> &layouts,
-                     const QString &printer)
+                     const QString &printer, const QString &device)
 {
     if (running() || specs.isEmpty())
         return;
@@ -149,8 +164,12 @@ void PrintJob::start(const QList<Spec> &specs, const QList<Layout> &layouts,
     m_copies = std::max(1, spec.copies) * pages;   // labels leaving the printer
     m_elapsed = 0;
     m_pdfPath = tempPdfPath();
+    m_device = device;
+    m_watch.reset();
+    m_timer.setInterval(PollIntervalMs);
 
     const PageSize page = writePdf(m_pdfPath, specs, layouts);
+    m_tapeMm = jobTapeMm(page, m_copies);
 
     log::section(QStringLiteral("print job"));
     log::field(QStringLiteral("queue"), printer);
@@ -187,6 +206,10 @@ void PrintJob::start(const QList<Spec> &specs, const QList<Layout> &layouts,
 
 void PrintJob::poll()
 {
+    if (m_watch) {
+        pollPrinter();
+        return;
+    }
     m_elapsed += PollIntervalMs / 1000;
 
     if (!m_jobId.isEmpty() && jobStillQueued(m_printer, m_jobId)) {
@@ -204,8 +227,43 @@ void PrintJob::poll()
         return;
     }
     log::field(QStringLiteral("queue drained after"), QStringLiteral("%1 s").arg(m_elapsed));
-    done(true, m_copies > 1 ? QStringLiteral("%1 labels printed.").arg(m_copies)
-                            : QStringLiteral("Label printed."));
+    if (!isNetworkDevice(m_device)) {
+        succeed();
+        return;
+    }
+    // The data is with the printer; now follow the printer itself.
+    m_watch.emplace(printWatchTimeoutMs(m_tapeMm));
+    m_watchClock.start();
+    m_timer.setInterval(WatchIntervalMs);
+    pollPrinter();
+}
+
+void PrintJob::pollPrinter()
+{
+    const int elapsed = int(m_watchClock.elapsed());
+    switch (m_watch->feed(queryStatus(m_device, WatchReplyMs), elapsed)) {
+    case PrintWatch::State::Waiting:
+        return;
+    case PrintWatch::State::Done:
+        log::field(QStringLiteral("printer idle after"), QStringLiteral("%1 ms").arg(elapsed));
+        succeed();
+        return;
+    case PrintWatch::State::Failed:
+        done(false, QStringLiteral("The printer reports: %1.").arg(m_watch->message()));
+        return;
+    case PrintWatch::State::GaveUp:
+        succeed(deliveredOnly(m_watch->message()));
+        return;
+    }
+}
+
+void PrintJob::succeed(const QString &note)
+{
+    if (!note.isEmpty())
+        done(true, note);
+    else
+        done(true, m_copies > 1 ? QStringLiteral("%1 labels printed.").arg(m_copies)
+                                : QStringLiteral("Label printed."));
 }
 
 void PrintJob::done(bool ok, const QString &message)
@@ -213,6 +271,7 @@ void PrintJob::done(bool ok, const QString &message)
     log::field(QStringLiteral("result"),
                (ok ? QStringLiteral("ok — ") : QStringLiteral("FAILED — ")) + message);
     m_timer.stop();
+    m_watch.reset();
     if (!m_pdfPath.isEmpty()) {
         QFile::remove(m_pdfPath);
         m_pdfPath.clear();
@@ -221,13 +280,14 @@ void PrintJob::done(bool ok, const QString &message)
 }
 
 PrintResult printAndWait(const Spec &spec, const Layout &layout, const QString &printer,
-                         int timeoutSeconds)
+                         const QString &device, int timeoutSeconds)
 {
-    return printAndWait(QList<Spec>{spec}, QList<Layout>{layout}, printer, timeoutSeconds);
+    return printAndWait(QList<Spec>{spec}, QList<Layout>{layout}, printer, device,
+                        timeoutSeconds);
 }
 
 PrintResult printAndWait(const QList<Spec> &specs, const QList<Layout> &layouts,
-                         const QString &printer, int timeoutSeconds)
+                         const QString &printer, const QString &device, int timeoutSeconds)
 {
     PrintResult result;
     if (specs.isEmpty() || specs.size() != layouts.size()) {
@@ -288,10 +348,28 @@ PrintResult printAndWait(const QList<Spec> &specs, const QList<Layout> &layouts,
         return result;
     }
 
-    result.ok = true;
     result.message = copies * pages > 1
                          ? QStringLiteral("%1 labels printed").arg(copies * pages)
                          : QStringLiteral("label printed");
+    if (isNetworkDevice(device)) {
+        // The data is with the printer; now follow the printer itself.
+        PrintWatch watch(printWatchTimeoutMs(jobTapeMm(page, copies * pages)));
+        QElapsedTimer clock;
+        clock.start();
+        while (watch.feed(queryStatus(device, WatchReplyMs), int(clock.elapsed()))
+               == PrintWatch::State::Waiting)
+            QThread::msleep(WatchIntervalMs);
+        log::field(QStringLiteral("printer watched for"),
+                   QStringLiteral("%1 ms").arg(clock.elapsed()));
+        if (watch.state() == PrintWatch::State::Failed) {
+            result.message = QStringLiteral("The printer reports: %1.").arg(watch.message());
+            log::field(QStringLiteral("result"), QStringLiteral("FAILED — ") + result.message);
+            return result;
+        }
+        if (watch.state() == PrintWatch::State::GaveUp)
+            result.message = deliveredOnly(watch.message());
+    }
+    result.ok = true;
     log::field(QStringLiteral("result"), QStringLiteral("ok — ") + result.message);
     return result;
 }

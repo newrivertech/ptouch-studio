@@ -50,6 +50,42 @@ Status queryStatusRetry(const QString &device, int attempts = 3);
 
 Status decodeStatus(const QByteArray &data);
 
+// Follows a printer from "job data delivered" to "label out". CUPS' socket
+// backend is finished as soon as the bytes have left, while the machine goes on
+// printing, feeding and cutting; only its own status says when that is over.
+// Feed it one status reading after the other until it leaves Waiting.
+class PrintWatch {
+public:
+    enum class State {
+        Waiting,
+        Done,     // printed, the machine is idle again
+        Failed,   // the printer reported an error — see message()
+        GaveUp    // no answer any more, or still printing at the time limit
+    };
+
+    // `quietMs`: how long an idle printer is given to start on the job before
+    // idle is taken to mean that it has already finished.
+    explicit PrintWatch(int timeoutMs, int quietMs = 2500);
+
+    // `elapsedMs` counts from the moment the job data was delivered.
+    State feed(const Status &status, int elapsedMs);
+    State state() const { return m_state; }
+    QString message() const { return m_message; }
+
+private:
+    int m_timeoutMs;
+    int m_quietMs;
+    State m_state = State::Waiting;
+    QString m_message;
+    bool m_seenPrinting = false;
+    int m_idleInARow = 0;
+    int m_missed = 0;
+};
+
+// Time limit for a job of this many millimetres of tape, generous enough for the
+// slowest machine and resolution.
+int printWatchTimeoutMs(double tapeMm);
+
 // A character device that speaks the P-touch protocol.
 struct Port {
     QString path;     // /dev/usb/lp0, /dev/rfcomm0 or snmp://host

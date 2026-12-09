@@ -308,6 +308,68 @@ void testStatusDecoding()
     check(!s.error.isEmpty(), "a short reply is rejected");
 }
 
+// A network printer is only done when its own status says so.
+void testPrintWatch()
+{
+    using State = PrintWatch::State;
+    Status idle;
+    idle.ok = true;
+    Status busy = idle;
+    busy.phase = 1;
+    Status silent;
+    silent.error = QStringLiteral("does not answer");
+    Status jammed = busy;
+    jammed.statusType = 2;
+    jammed.errors << QStringLiteral("cutter jam");
+
+    {
+        PrintWatch w(30000);
+        check(w.feed(busy, 0) == State::Waiting, "a printing machine is waited for");
+        check(w.feed(busy, 500) == State::Waiting, "… for as long as it prints");
+        check(w.feed(idle, 1000) == State::Waiting, "one idle reading is not the end yet");
+        check(w.feed(idle, 1500) == State::Done, "two in a row are");
+    }
+    {
+        // Idle, printing again, idle: a pause between two labels of a run.
+        PrintWatch w(30000);
+        w.feed(busy, 0);
+        w.feed(idle, 500);
+        check(w.feed(busy, 1000) == State::Waiting, "a pause between labels is not the end");
+        w.feed(idle, 1500);
+        check(w.feed(idle, 2000) == State::Done, "the run ends after the last label");
+    }
+    {
+        // The job can be delivered before the machine has started on it.
+        PrintWatch w(30000, 2500);
+        check(w.feed(idle, 0) == State::Waiting, "an idle printer may not have started yet");
+        check(w.feed(idle, 2000) == State::Waiting, "it gets time to start");
+        check(w.feed(idle, 2500) == State::Done, "a printer that stays idle is done");
+    }
+    {
+        PrintWatch w(30000);
+        w.feed(busy, 0);
+        check(w.feed(jammed, 500) == State::Failed, "an error during the print fails the job");
+        check(w.message().contains(QStringLiteral("cutter jam")), "and names the error");
+    }
+    {
+        PrintWatch w(30000);
+        w.feed(busy, 0);
+        check(w.feed(silent, 500) == State::Waiting, "one lost reply is tolerated");
+        check(w.feed(busy, 1000) == State::Waiting, "and forgotten when the next arrives");
+        w.feed(silent, 1500);
+        w.feed(silent, 2000);
+        check(w.feed(silent, 2500) == State::GaveUp, "a printer gone silent is given up on");
+    }
+    {
+        PrintWatch w(3000);
+        w.feed(busy, 0);
+        check(w.feed(busy, 2999) == State::Waiting, "printing within the time limit");
+        check(w.feed(busy, 3000) == State::GaveUp, "printing past it is given up on");
+        check(!w.message().isEmpty(), "with a reason");
+    }
+    check(printWatchTimeoutMs(50.0) < printWatchTimeoutMs(2000.0), "long runs get more time");
+}
+
 
 // Request and replies as they went over the wire to a PT-P950NW with 36 mm tape.
 void testSnmp()
@@ -568,6 +630,7 @@ int main(int argc, char *argv[])
     testGlyphDetection();
     testArtwork();
     testStatusDecoding();
+    testPrintWatch();
     testSnmp();
     testNetworkDevice();
     testWideHeadModels();

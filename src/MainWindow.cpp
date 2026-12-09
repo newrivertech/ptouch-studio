@@ -723,7 +723,7 @@ void MainWindow::confirmAndPrint()
         return;
 
     setBusy(true, tr("Submitting job …"));
-    m_job->start(m_batch.specs, m_batch.layouts, m_config.printer);
+    m_job->start(m_batch.specs, m_batch.layouts, m_config.printer, m_config.device);
 }
 
 void MainWindow::insertSymbol()

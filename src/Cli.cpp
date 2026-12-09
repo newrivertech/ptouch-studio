@@ -339,7 +339,7 @@ int cmdPrint(const QStringList &args)
             Spec one = spec;
             one.text = QString(labels.at(i)).replace(QLatin1Char('|'), QLatin1Char('\n'));
             const Layout l = computeLayout(one);
-            const PrintResult r = printAndWait(one, l, cfg.printer);
+            const PrintResult r = printAndWait(one, l, cfg.printer, cfg.device);
             out() << QStringLiteral("  %1/%2  %3%4")
                          .arg(i + 1).arg(labels.size())
                          .arg(labels.at(i).left(30),
@@ -375,7 +375,7 @@ int cmdPrint(const QStringList &args)
         return 0;
     }
 
-    const PrintResult r = printAndWait(batch.specs, batch.layouts, cfg.printer);
+    const PrintResult r = printAndWait(batch.specs, batch.layouts, cfg.printer, cfg.device);
     if (!r.ok) {
         err() << r.message << Qt::endl;
         return 1;
