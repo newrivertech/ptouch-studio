@@ -123,6 +123,12 @@ ptouch-studio setup      # find, pair and configure
 ptouch-studio check      # show what is still missing
 ```
 
+Over Bluetooth the setup asks the printer which RFCOMM channel its serial port
+uses — it is not the same on every machine. Should that ever pick the wrong one,
+`ptouch-studio channels` lists what the printer offers and
+`ptouch-studio setup --channel N` (or the channel box in the wizard) sets it by
+hand.
+
 The printer may stay connected to your phone throughout — that does not interfere
 with pairing.
 
@@ -244,11 +250,13 @@ More in [docs/architecture.md](docs/architecture.md).
 
 | Symptom | Cause and cure |
 |---|---|
-| "printer does not answer" | The device powers itself off after a while. Switching it on is enough. |
+| "printer does not answer" or "no connection to the printer" | The device powers itself off after a while. Switching it on is enough. |
 | "no access to /dev/rfcomm0" | Setup incomplete — `ptouch-studio check` names the missing step. |
 | "/dev/rfcomm0 is missing" | `systemctl status ptouch-rfcomm.service` |
+| "wrong RFCOMM channel" or "incomplete reply" | The port is bound to the wrong service. Run `ptouch-studio setup` again with the printer switched on. |
 | Job stays in the queue | The printer was unreachable. CUPS holds the job for 300 s and prints it once the device is back. |
 | Queue stopped | `cupsenable PT-Label` |
+| Bluetooth notifications every few seconds | The tape check connects each time. Slow it down or switch it off under Printer → Check tape automatically. |
 
 More in [docs/troubleshooting.md](docs/troubleshooting.md).
 
@@ -286,3 +294,57 @@ editor, and reading the loaded tape from the printer before every print.
 
 [MIT](LICENSE). Qt 6 is linked dynamically and stays under LGPL-3.0; the AppImage
 bundles the Qt libraries in replaceable form.
+
+
+---
+
+<!-- disclaimer-notice:v1 -->
+## ⚖️ Haftungsausschluss / Disclaimer
+
+> **Deutsch**
+>
+> Diese Software bzw. dieses Hardware-Design wird **unentgeltlich** und **„wie besehen" (as is)**
+> bereitgestellt — ohne jede ausdrückliche oder stillschweigende Gewährleistung. Insbesondere
+> werden **keine Eigenschaften zugesichert** und **keine Garantie** für Mängelfreiheit, Richtigkeit,
+> Vollständigkeit, Aktualität, Verfügbarkeit, handelsübliche Qualität, Eignung für einen bestimmten
+> Zweck oder die Nichtverletzung von Rechten Dritter übernommen. Die Nutzung erfolgt **auf eigenes
+> Risiko**; die Eignung für den konkreten Einsatz ist vor der Verwendung eigenverantwortlich zu prüfen
+> — das gilt besonders beim Ansteuern realer Hardware sowie in sicherheits- oder betriebskritischen
+> Umgebungen.
+>
+> Eine Haftung des Autors für Schäden gleich welcher Art, die aus der Nutzung oder Nichtnutzbarkeit
+> entstehen, ist — soweit gesetzlich zulässig — ausgeschlossen.
+>
+> **Unberührt** bleibt die zwingende gesetzliche Haftung: für Vorsatz und grobe Fahrlässigkeit, für
+> die schuldhafte Verletzung von Leben, Körper oder Gesundheit, nach dem Produkthaftungsgesetz sowie
+> aus einer ausdrücklich übernommenen Garantie. Ergänzend gelten die Haftungserleichterungen der
+> §§ 521, 523, 524 BGB für die unentgeltliche Überlassung.
+>
+> Dies ist Freizeit-/Open-Source-Arbeit; es besteht **kein Anspruch auf Support, Wartung oder
+> Weiterentwicklung**, und das Projekt kann jederzeit geändert oder eingestellt werden. Genannte
+> Produkt- und Markennamen gehören ihren jeweiligen Inhabern; es besteht **keine Verbindung zu,
+> Billigung durch oder Partnerschaft mit** diesen Unternehmen.
+
+> **English**
+>
+> This software / hardware design is provided **free of charge** and **"as is"**, without warranty of
+> any kind, express or implied. In particular, **no warranties and no guaranteed characteristics** are
+> given — including, without limitation, merchantability, fitness for a particular purpose, correctness,
+> accuracy, completeness, availability, or non-infringement. **Use is at your own risk**; you are
+> responsible for verifying suitability for your intended use before relying on it, especially when
+> driving real hardware or in safety- or mission-critical environments.
+>
+> To the maximum extent permitted by applicable law, the author shall **not be liable** for any damages
+> whatsoever arising from the use of, or inability to use, this work.
+>
+> Mandatory statutory liability remains **unaffected** (under German law: liability for intent and gross
+> negligence, for culpable injury to life, body or health, under the Product Liability Act, and from any
+> expressly given guarantee).
+>
+> This is a hobby / open-source project with **no obligation of support, maintenance or further
+> development**, and it may be changed or discontinued at any time. All product and brand names are the
+> property of their respective owners; this project is **not affiliated with, endorsed, or sponsored by**
+> them.
+
+The applicable open-source license (see [`LICENSE`](./LICENSE)) governs use, reproduction and
+distribution. In case of any conflict between this notice and the `LICENSE`, the `LICENSE` prevails.

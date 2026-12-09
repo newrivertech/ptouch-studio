@@ -140,6 +140,26 @@
         <translation>Comprobar cinta &amp;ahora</translation>
     </message>
     <message>
+        <source>Check tape &amp;automatically</source>
+        <translation>Comprobar la cinta &amp;automáticamente</translation>
+    </message>
+    <message>
+        <source>Off — only at start and before printing</source>
+        <translation>Desactivado — solo al iniciar y antes de imprimir</translation>
+    </message>
+    <message>
+        <source>Every 20 seconds</source>
+        <translation>Cada 20 segundos</translation>
+    </message>
+    <message>
+        <source>Every minute</source>
+        <translation>Cada minuto</translation>
+    </message>
+    <message>
+        <source>Every 5 minutes</source>
+        <translation>Cada 5 minutos</translation>
+    </message>
+    <message>
         <source>&amp;Quit</source>
         <translation>&amp;Salir</translation>
     </message>
@@ -533,6 +553,22 @@ F3 · 16 A</source>
     <message>
         <source>%1 RFCOMM service running</source>
         <translation>%1 servicio RFCOMM activo</translation>
+    </message>
+    <message>
+        <source>%1 RFCOMM service running (channel %2)</source>
+        <translation>%1 servicio RFCOMM activo (canal %2)</translation>
+    </message>
+    <message>
+        <source>automatic</source>
+        <translation>automático</translation>
+    </message>
+    <message>
+        <source>RFCOMM channel:</source>
+        <translation>Canal RFCOMM:</translation>
+    </message>
+    <message>
+        <source>Bluetooth only. &quot;automatic&quot; asks the printer which channel its serial port uses. Set a number only if status queries keep failing; &quot;ptouch-studio channels&quot; lists what the printer offers.</source>
+        <translation>Solo Bluetooth. «automático» pregunta a la impresora en qué canal está su puerto serie. Indique un número solo si las consultas de estado siguen fallando; «ptouch-studio channels» muestra lo que ofrece la impresora.</translation>
     </message>
     <message>
         <source>%1 access to %2</source>

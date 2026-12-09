@@ -140,6 +140,26 @@
         <translation>Controlla nastro &amp;ora</translation>
     </message>
     <message>
+        <source>Check tape &amp;automatically</source>
+        <translation>Controlla il nastro &amp;automaticamente</translation>
+    </message>
+    <message>
+        <source>Off — only at start and before printing</source>
+        <translation>Disattivato — solo all’avvio e prima di stampare</translation>
+    </message>
+    <message>
+        <source>Every 20 seconds</source>
+        <translation>Ogni 20 secondi</translation>
+    </message>
+    <message>
+        <source>Every minute</source>
+        <translation>Ogni minuto</translation>
+    </message>
+    <message>
+        <source>Every 5 minutes</source>
+        <translation>Ogni 5 minuti</translation>
+    </message>
+    <message>
         <source>&amp;Quit</source>
         <translation>&amp;Esci</translation>
     </message>
@@ -533,6 +553,22 @@ F3 · 16 A</source>
     <message>
         <source>%1 RFCOMM service running</source>
         <translation>%1 servizio RFCOMM attivo</translation>
+    </message>
+    <message>
+        <source>%1 RFCOMM service running (channel %2)</source>
+        <translation>%1 servizio RFCOMM attivo (canale %2)</translation>
+    </message>
+    <message>
+        <source>automatic</source>
+        <translation>automatico</translation>
+    </message>
+    <message>
+        <source>RFCOMM channel:</source>
+        <translation>Canale RFCOMM:</translation>
+    </message>
+    <message>
+        <source>Bluetooth only. &quot;automatic&quot; asks the printer which channel its serial port uses. Set a number only if status queries keep failing; &quot;ptouch-studio channels&quot; lists what the printer offers.</source>
+        <translation>Solo Bluetooth. «automatico» chiede alla stampante su quale canale si trova la sua porta seriale. Impostare un numero solo se le richieste di stato continuano a fallire; «ptouch-studio channels» elenca ciò che la stampante offre.</translation>
     </message>
     <message>
         <source>%1 access to %2</source>

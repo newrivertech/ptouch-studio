@@ -11,11 +11,14 @@ It lists every setup step on its own and names what is missing.
 ## The printer does not answer
 
 ```
+Error: no connection to the printer within 8 s — switched on and in range?
 Error: printer does not answer — switched on? (it powers off by itself after a while)
 ```
 
-P-touch devices switch themselves off after a few minutes of inactivity. You can
-verify that without spending tape:
+P-touch devices switch themselves off after a few minutes of inactivity. The
+first message means the Bluetooth connection could not be made at all, the second
+that the connection came up but no status followed. You can verify that the
+printer is off without spending tape:
 
 ```bash
 sudo l2ping -c 2 <MAC>      # "Host is down" means the device is off
@@ -59,6 +62,53 @@ If the service fails with `/usr/bin/rfcomm: No such file or directory`, the
 `rfcomm` tool is missing. It was split out of `bluez-utils` on some distributions:
 on Arch/CachyOS install `bluez-deprecated-tools`, on Debian/Ubuntu it is part of
 `bluez`.
+
+## Wrong RFCOMM channel
+
+```
+Error: wrong RFCOMM channel — the printer answers with Apple iAP2 packets instead of its status.
+Error: incomplete reply (24 bytes)
+```
+
+Status queries fail or return nonsense, and print jobs "complete" without a
+label coming out. The port is bound to a service other than the printer's serial
+port. A PT-P710BT with newer firmware, for one, has Apple's iAP2 service on
+channel 1 and the serial port on channel 2; channel 1 answers with a stream of
+`FF 55 02 00 EE 10` packets.
+
+The setup asks the printer over SDP which channel to use, so with the printer
+switched on, running it again fixes this:
+
+```bash
+ptouch-studio setup
+```
+
+To see what the printer offers and set the channel yourself:
+
+```bash
+ptouch-studio channels                # services and their channels
+ptouch-studio setup --channel 2       # bind a given channel
+```
+
+In the wizard the same is the "RFCOMM channel" box next to "Set up now". The
+channel in use is in `/etc/ptouch-studio/rfcomm.conf` (`PTOUCH_CHANNEL`).
+
+## Bluetooth connects and disconnects every few seconds
+
+While the window is open, P-touch Studio asks the printer every 20 seconds which
+tape is loaded, so a swapped cassette shows up without asking. Each of those
+checks opens the Bluetooth connection and closes it again — there is no way to
+read the status without one — and some desktops (Blueman, for one) announce every
+connect and disconnect with a notification and a sound.
+
+**Printer → Check tape automatically** slows the check down to once a minute or
+every five minutes, or switches it off. Off, the tape is still read at start, on
+**Check tape now**, after the setup and before every print, so a label never goes
+out on the wrong tape width.
+
+A connection held open for the whole session would avoid the notifications, but
+it would keep the printer from switching itself off and get in the way of the
+print queue, which talks to the printer over the same port.
 
 ## The printer blinks red and refuses to settle
 

@@ -2,6 +2,7 @@
 
 #include "Config.h"
 #include "Provision.h"
+#include "Sdp.h"
 #include "Version.h"
 
 #include <QCoreApplication>
@@ -28,7 +29,15 @@ constexpr qint64 RotateBytes = 1 << 20;   // 1 MiB — keep one older generation
 
 QString resolvePath()
 {
+    // GenericStateLocation (~/.local/state) is where a session log belongs, but it
+    // only arrived in Qt 6.7. On older Qt — e.g. the 6.2 on Ubuntu 22.04 that the
+    // CI and the AppImage build on — fall back to the XDG data dir, same ~/.local
+    // layout, so the log still lands in a sensible per-user place.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
     QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation);
+#else
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+#endif
     if (dir.isEmpty())
         dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (dir.isEmpty())
@@ -283,6 +292,29 @@ QString collectDiagnostics()
     if (!cfg.mac.isEmpty())
         o << "bluetoothctl info:\n"
           << run(QStringLiteral("bluetoothctl"), {QStringLiteral("info"), cfg.mac}) << "\n";
+
+    // Which channel the serial port really is on, next to the one bound in
+    // rfcomm.conf — a mismatch makes every status reply garbage.
+    {
+        const QString mac = cfg.mac.isEmpty() ? systemConfValue(QStringLiteral("PTOUCH_MAC"))
+                                              : cfg.mac;
+        head(QStringLiteral("SDP services (RFCOMM channels)"));
+        if (mac.isEmpty()) {
+            o << "(no Bluetooth printer configured)\n";
+        } else {
+            QString error;
+            const QList<SdpService> services = queryRfcommServices(mac, &error);
+            for (const SdpService &s : services)
+                o << s.describe() << "\n";
+            if (services.isEmpty())
+                o << "query failed: " << error << "\n";
+            const int pick = pickSerialChannel(services);
+            o << "serial port channel : " << (pick > 0 ? QString::number(pick)
+                                                       : QStringLiteral("not recognised")) << "\n";
+            o << "configured channel  : " << systemConfValue(QStringLiteral("PTOUCH_CHANNEL"))
+              << "\n";
+        }
+    }
 
     head(QStringLiteral("ptouch-rfcomm.service"));
     o << run(QStringLiteral("systemctl"),

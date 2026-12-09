@@ -17,6 +17,37 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   written `snmp://host` wherever a device node was expected.
 - The PT-P900W, PT-P910BT and PT-P950NW with their 560 dot, 360 dpi head — the
   only one that reaches across a 36 mm tape.
+- Runs of labels from fields in the text: `{n}` counts (`--count`, `--start`,
+  `--step`), `{date}` and `{time}` come from the clock, `{column}` from a CSV or
+  JSON table (`--data`), all as one job. The interface has the same under "Run of
+  labels", and `print --help` shows examples.
+- A network printer is followed until it has finished printing, feeding and
+  cutting before a label counts as printed; an error it reports on the way fails
+  the job.
+
+### Fixed
+
+- A label with an emoji went into the PDF as outlines whenever an outline emoji
+  font was installed, although Qt draws emoji with the colour font; it now takes
+  the image path whenever Qt picks a colour font.
+- An emoji larger than about 41 pt lost its width and was drawn over the
+  following letters.
+
+## [0.3.0] — 2026-11-27
+
+### Added
+
+- The RFCOMM channel can be set by hand: `ptouch-studio setup --channel N`, or
+  the channel box in the setup wizard. `ptouch-studio channels` lists the
+  printer's Bluetooth services and their channels, and the diagnostics report
+  now includes them next to the configured channel.
+- The background tape check can be slowed down or switched off: Printer → Check
+  tape automatically (off, every 20 seconds, every minute, every 5 minutes).
+  Every check opens and closes the Bluetooth connection, which some desktops
+  announce with a notification and a sound each time. The check before printing
+  happens regardless ([#4](https://github.com/tombueng/ptouch-studio/issues/4)).
+  Checks on window activation now follow the same interval, and none run while a
+  job is printing.
 - Diagnostics report for bug reports: "Help → Save diagnostics report …" in the
   interface, or `ptouch-studio diagnostics [file]` on the command line. It bundles
   build and system details, the print queue and its PPD, the available P-touch
@@ -49,6 +80,21 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With the printer switched off, a status query, `ptouch-studio reset` and the
+  CUPS backend no longer wait forever. Opening the RFCOMM port never fails on its
+  own: the kernel hangs the half-open port up and starts the open over, paging
+  the printer every five seconds. Status queries now give up after 8 seconds with
+  "no connection to the printer", and the backend tries for about two and a half
+  minutes and then holds the job instead of leaving it in "processing".
+- The Bluetooth setup no longer assumes RFCOMM channel 1. It asks the printer
+  over SDP which channel its serial port is on — a PT-P710BT with newer firmware
+  has Apple's iAP2 service on channel 1 and the serial port on channel 2, and
+  binding the wrong one made every status reply garbage while print jobs were
+  reported as done ([#3](https://github.com/tombueng/ptouch-studio/issues/3)).
+  If the printer cannot be reached during setup, the previous channel is kept.
+- A port bound to the iAP2 service is now named as such: the status shows
+  "wrong RFCOMM channel" instead of a made-up tape width, and the CUPS backend
+  fails the job instead of reporting it as printed.
 - Arch package would not install: it depended on `ptouch-driver`, which does not
   exist. The dependency is now `printer-driver-ptouch` (AUR), and
   `bluez-deprecated-tools` was added for `/usr/bin/rfcomm`, which Arch split out of
@@ -130,5 +176,6 @@ First release.
   multi-copy jobs come out complete.
 - Packages for Debian/Ubuntu, Fedora/openSUSE and Arch, plus an AppImage.
 
+[0.3.0]: https://github.com/tombueng/ptouch-studio/releases/tag/v0.3.0
 [0.2.0]: https://github.com/tombueng/ptouch-studio/releases/tag/v0.2.0
 [0.1.0]: https://github.com/tombueng/ptouch-studio/releases/tag/v0.1.0

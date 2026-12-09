@@ -140,6 +140,26 @@
         <translation>Vérifier la bande &amp;maintenant</translation>
     </message>
     <message>
+        <source>Check tape &amp;automatically</source>
+        <translation>Vérifier la bande &amp;automatiquement</translation>
+    </message>
+    <message>
+        <source>Off — only at start and before printing</source>
+        <translation>Désactivé — seulement au démarrage et avant l’impression</translation>
+    </message>
+    <message>
+        <source>Every 20 seconds</source>
+        <translation>Toutes les 20 secondes</translation>
+    </message>
+    <message>
+        <source>Every minute</source>
+        <translation>Toutes les minutes</translation>
+    </message>
+    <message>
+        <source>Every 5 minutes</source>
+        <translation>Toutes les 5 minutes</translation>
+    </message>
+    <message>
         <source>&amp;Quit</source>
         <translation>&amp;Quitter</translation>
     </message>
@@ -533,6 +553,22 @@ F3 · 16 A</source>
     <message>
         <source>%1 RFCOMM service running</source>
         <translation>%1 service RFCOMM actif</translation>
+    </message>
+    <message>
+        <source>%1 RFCOMM service running (channel %2)</source>
+        <translation>%1 service RFCOMM actif (canal %2)</translation>
+    </message>
+    <message>
+        <source>automatic</source>
+        <translation>automatique</translation>
+    </message>
+    <message>
+        <source>RFCOMM channel:</source>
+        <translation>Canal RFCOMM :</translation>
+    </message>
+    <message>
+        <source>Bluetooth only. &quot;automatic&quot; asks the printer which channel its serial port uses. Set a number only if status queries keep failing; &quot;ptouch-studio channels&quot; lists what the printer offers.</source>
+        <translation>Bluetooth uniquement. « automatique » demande à l’imprimante sur quel canal se trouve son port série. N’indiquez un numéro que si les requêtes d’état échouent toujours ; « ptouch-studio channels » liste ce que l’imprimante propose.</translation>
     </message>
     <message>
         <source>%1 access to %2</source>
