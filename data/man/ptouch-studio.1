@@ -62,6 +62,55 @@ Do not cut automatically.
 .TP
 .BI \-\-pdf " file"
 Write a PDF instead of printing.
+.SH RUNS OF LABELS
+Several labels go out as one job, cut once at its end. All labels of a run are
+as long as the longest one.
+.TP
+.BI \-\-count " labels"
+Number of labels in the run. \fB{n}\fR in the text counts them.
+.TP
+.BI \-\-start " number"
+First value of \fB{n}\fR, 1 by default.
+.TP
+.BI \-\-step " number"
+What \fB{n}\fR grows by per label, 1 by default.
+.TP
+.BI \-\-data " file"
+One label per row of this table: CSV with a header row (comma, semicolon or tab
+separated) or JSON. \fB\-\fR reads standard input. The text names the columns as
+\fB{column}\fR.
+.TP
+.BI \-\-from\-file " file"
+One label per line of this file. \fB|\fR starts a new line within a label.
+.TP
+.B \-\-cut\-each
+Cut after every label of a run instead of once at its end.
+.SS Placeholders
+.TP
+.BR {n} ", " {n:03}
+The counter, padded to a width if one is given.
+.TP
+.BR {date} ", " {date:\fIFORMAT\fB}
+Today, as 2026\-11\-10 unless a strftime or Qt format follows.
+.TP
+.BR {time} ", " {time:\fIFORMAT\fB}
+Now, as HH:mm by default.
+.TP
+.B {\fIcolumn\fB}
+That column of the \fB\-\-data\fR table, matched regardless of case.
+.TP
+.BR {{ ", " }}
+Literal braces.
+.SH EXAMPLES
+.nf
+ptouch\-studio print \-\-pdf /tmp/label.pdf "Shelf 12"
+ptouch\-studio print \-\-count 20 "Rack {n:03}"
+ptouch\-studio print \-\-count 5 \-\-start 100 \-\-step 10 "{n}"
+ptouch\-studio print \-\-data assets.csv "{name}" "{asset id}"
+ptouch\-studio print \-\-data assets.csv \-\-qr "{asset id}" "{name}"
+some\-command | ptouch\-studio print \-\-data \- "{name}" "Bin {bin}"
+ptouch\-studio print \-\-from\-file labels.txt
+.fi
 .SH FILES
 .TP
 .I ~/.config/ptouch-studio/P-touch Studio/config.json

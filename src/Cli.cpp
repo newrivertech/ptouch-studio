@@ -90,6 +90,39 @@ int cmdStatus(const QStringList &args)
     return s.ok ? 0 : 1;
 }
 
+// Shown below the options of "print --help".
+QString printExamples()
+{
+    return QStringLiteral(R"(
+Runs of labels:
+  Several labels go out as one job, cut once at the end (--cut-each cuts after
+  every label). All labels of a run are as long as the longest one.
+
+  A counter:
+    ptouch-studio print --count 20 "Rack {n:03}"               Rack 001 … Rack 020
+    ptouch-studio print --count 5 --start 100 --step 10 "{n}"  100, 110, … 140
+
+  A table, one label per row (CSV with a header row, or JSON):
+    ptouch-studio print --data assets.csv "{name}" "{asset id}"
+    ptouch-studio print --data assets.csv --qr "{asset id}" "{name}"
+    some-command | ptouch-studio print --data - "{name}" "Bin {bin}"
+
+  A list, one label per line ("|" starts a new line within a label):
+    ptouch-studio print --from-file labels.txt
+
+Placeholders in the text:
+  {n}  {n:03}             the counter, padded to a width if one is given
+  {date}  {date:FORMAT}   today, 2026-11-10 unless a strftime or Qt format follows
+  {time}  {time:FORMAT}   now, HH:mm by default
+  {column}                that column of the --data table, in any case
+  {{  }}                  literal braces
+
+Try it first:
+  --pdf FILE writes the label or the whole run to a PDF and prints nothing.
+  A small --size keeps a label short; without it the text fills the tape height.
+)");
+}
+
 int cmdPrint(const QStringList &args)
 {
     QCommandLineParser p;
@@ -153,6 +186,16 @@ int cmdPrint(const QStringList &args)
     p.addOption({QStringLiteral("pdf"), QStringLiteral("write a PDF instead of printing"),
                  QStringLiteral("file")});
     p.addHelpOption();
+    // The parser would print the options and leave; the runs of labels need
+    // examples to make sense, so the help is put together here.
+    if (args.contains(QStringLiteral("-h")) || args.contains(QStringLiteral("--help"))) {
+        QString usage = p.helpText();
+        const int at = usage.indexOf(QStringLiteral(" [options]"));
+        if (at >= 0)
+            usage.insert(at, QStringLiteral(" print"));
+        out() << usage << printExamples() << Qt::endl;
+        return 0;
+    }
     p.process(args);
 
     // The sub-command sits in args[0] and counts as the program name to the parser,
@@ -675,7 +718,7 @@ QString usage()
         "  ptouch-studio check               check the setup\n"
         "  ptouch-studio diagnostics [file]  collect a full report for bug reports\n"
         "\n"
-        "\"ptouch-studio print --help\" lists the layout options.\n")
+        "\"ptouch-studio print --help\" lists the layout options and shows how to print runs of labels.\n")
         .arg(QStringLiteral(PTOUCH_APP_NAME), QStringLiteral(PTOUCH_VERSION));
 }
 
