@@ -21,12 +21,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   `--step`), `{date}` and `{time}` come from the clock, `{column}` from a CSV or
   JSON table (`--data`), all as one job. The interface has the same under "Run of
   labels", and `print --help` shows examples.
+- "List …" in the interface: type or paste the labels of a run, one per line.
 - A network printer is followed until it has finished printing, feeding and
   cutting before a label counts as printed; an error it reports on the way fails
   the job.
 
 ### Fixed
 
+- `print --from-file` with `--pdf` printed every line instead of writing a PDF;
+  the combination is now refused.
 - A label with an emoji went into the PDF as outlines whenever an outline emoji
   font was installed, although Qt draws emoji with the colour font; it now takes
   the image path whenever Qt picks a colour font.

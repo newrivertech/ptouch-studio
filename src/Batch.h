@@ -32,6 +32,12 @@ DataSet parseData(const QByteArray &data);
 DataSet parseCsv(const QString &text);
 DataSet parseJson(const QByteArray &data);
 
+// A plain list, one label per line: the table with the single column ListField.
+// "|" starts a new line within a label; blank lines and lines starting with "#"
+// are skipped. A label text of "{label}" prints the entries as they are.
+inline const QString ListField = QStringLiteral("label");
+DataSet parseList(const QString &text);
+
 // Fills the fields of `text`.
 //   {n} {n:03}             the counter, optionally padded to a width
 //   {date} {date:%d.%m.%Y} today; strftime or Qt format, ISO when none is given

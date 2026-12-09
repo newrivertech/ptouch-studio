@@ -108,7 +108,8 @@ Runs of labels:
     ptouch-studio print --data assets.csv --qr "{asset id}" "{name}"
     some-command | ptouch-studio print --data - "{name}" "Bin {bin}"
 
-  A list, one label per line ("|" starts a new line within a label):
+  A list, one label per line ("|" starts a new line within a label). Unlike
+  the runs above, each line is a job of its own, cut to its own length:
     ptouch-studio print --from-file labels.txt
 
 Placeholders in the text:
@@ -316,6 +317,14 @@ int cmdPrint(const QStringList &args)
     // A list file turns into one label per line — the same layout settings apply
     // to all of them, only the text changes.
     if (p.isSet(QStringLiteral("from-file"))) {
+        // Each line goes straight to the printer below; --pdf must not be
+        // mistaken for a dry run of that.
+        if (p.isSet(QStringLiteral("pdf"))) {
+            err() << QStringLiteral("--from-file prints each line as a job of its own and "
+                                    "cannot write a PDF. For a preview use --data with a "
+                                    "one-column table.") << Qt::endl;
+            return 2;
+        }
         const QString path = p.value(QStringLiteral("from-file"));
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -323,12 +332,9 @@ int cmdPrint(const QStringList &args)
             return 1;
         }
         QStringList labels;
-        QTextStream in(&file);
-        while (!in.atEnd()) {
-            const QString line = in.readLine().trimmed();
-            if (!line.isEmpty() && !line.startsWith(QLatin1Char('#')))
-                labels << line;
-        }
+        const DataSet list = parseList(QString::fromUtf8(file.readAll()));
+        for (const Row &row : list.rows)
+            labels << row.value(ListField);
         if (labels.isEmpty()) {
             err() << QStringLiteral("%1 holds no labels").arg(path) << Qt::endl;
             return 1;
@@ -338,12 +344,13 @@ int cmdPrint(const QStringList &args)
         int failed = 0;
         for (int i = 0; i < labels.size(); ++i) {
             Spec one = spec;
-            one.text = QString(labels.at(i)).replace(QLatin1Char('|'), QLatin1Char('\n'));
+            one.text = labels.at(i);
             const Layout l = computeLayout(one);
             const PrintResult r = printAndWait(one, l, cfg.printer, cfg.device);
             out() << QStringLiteral("  %1/%2  %3%4")
                          .arg(i + 1).arg(labels.size())
-                         .arg(labels.at(i).left(30),
+                         .arg(QString(labels.at(i)).replace(QLatin1Char('\n'), QLatin1String(" | "))
+                                  .left(30),
                               r.ok ? QString() : QStringLiteral("  — %1").arg(r.message))
                   << Qt::endl;
             if (!r.ok)

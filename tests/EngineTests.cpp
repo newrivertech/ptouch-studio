@@ -548,6 +548,25 @@ void testDataParsing()
     check(lines.rows.size() == 2 && lines.rows.value(1).value(QStringLiteral("a")) == QStringLiteral("y"),
           "one JSON object per line works too");
     check(!parseData(QByteArrayLiteral("[1,2]")).error.isEmpty(), "a list of numbers is refused");
+
+    // A plain list: the quick way to a handful of different labels.
+    const DataSet list = parseList(QStringLiteral(
+        "Kitchen\n\n  Garage | north wall  \n# not this one\nRack {n}\r\n"));
+    check(list.error.isEmpty() && list.rows.size() == 3,
+          "a list gives one label per line, blank and # lines aside");
+    check(list.fields == QStringList{ListField}, "its one field is the label text");
+    check(list.rows.value(1).value(ListField) == QStringLiteral("Garage\nnorth wall"),
+          "| starts a new line within a label");
+    Spec listSpec;
+    listSpec.text = QStringLiteral("{%1}").arg(ListField);
+    const Batch listBatch = buildBatch(listSpec, list, RunOptions());
+    check(listBatch.size() == 3 && listBatch.errors.isEmpty()
+              && listBatch.specs.value(0).text == QStringLiteral("Kitchen"),
+          "a list prints as a run through its field");
+    check(listBatch.specs.value(2).text == QStringLiteral("Rack {n}"),
+          "braces in a list entry are text, not fields");
+    check(!parseList(QStringLiteral("\n# only a comment\n")).error.isEmpty(),
+          "a list without entries is an error");
     check(!parseData(QByteArrayLiteral("{\"a\":1}\n{oops\n")).error.isEmpty(),
           "and broken JSON names its line");
 }

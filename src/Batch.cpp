@@ -238,6 +238,25 @@ DataSet parseData(const QByteArray &data)
     return parseCsv(QString::fromUtf8(data));
 }
 
+DataSet parseList(const QString &text)
+{
+    DataSet set;
+    set.fields << ListField;
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    for (const QString &raw : lines) {
+        const QString line = raw.trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
+        QStringList parts = line.split(QLatin1Char('|'));
+        for (QString &part : parts)
+            part = part.trimmed();
+        set.rows << Row{{ListField, parts.join(QLatin1Char('\n'))}};
+    }
+    if (set.rows.isEmpty())
+        set.error = QStringLiteral("the list holds no labels");
+    return set;
+}
+
 QString expandTemplate(const QString &text, const Row &row, qint64 n, const QDateTime &now,
                        QStringList *unknown)
 {

@@ -91,7 +91,10 @@ separated) or JSON. \fB\-\fR reads standard input. The text names the columns as
 \fB{column}\fR.
 .TP
 .BI \-\-from\-file " file"
-One label per line of this file. \fB|\fR starts a new line within a label.
+One label per line of this file. \fB|\fR starts a new line within a label;
+blank lines and lines starting with \fB#\fR are skipped. Unlike the other runs,
+each line is a job of its own, cut to its own length, and \fB\-\-pdf\fR is
+refused.
 .TP
 .B \-\-cut\-each
 Cut after every label of a run instead of once at its end.

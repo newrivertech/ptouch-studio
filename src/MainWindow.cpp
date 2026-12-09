@@ -13,6 +13,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QEvent>
@@ -426,8 +428,13 @@ QWidget *MainWindow::buildControls()
     m_dataInfo->setWordWrap(true);
     m_dataClear = new QPushButton(tr("Remove"));
     m_dataClear->setVisible(false);
+    auto *dataList = new QPushButton(tr("List …"));
+    dataList->setToolTip(tr("Type or paste the labels, one per line."));
+    dataImport->setToolTip(tr("A CSV or JSON table; its columns become fields."));
     connect(dataImport, &QPushButton::clicked, this, &MainWindow::importData);
+    connect(dataList, &QPushButton::clicked, this, &MainWindow::editList);
     connect(m_dataClear, &QPushButton::clicked, this, &MainWindow::clearData);
+    dataRow->addWidget(dataList);
     dataRow->addWidget(dataImport);
     dataRow->addWidget(m_dataInfo, 1);
     dataRow->addWidget(m_dataClear);
@@ -546,12 +553,18 @@ void MainWindow::importData()
                              QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), data.error));
         return;
     }
+    m_listText.clear();
+    useData(data, QFileInfo(path).fileName());
+}
+
+void MainWindow::useData(const DataSet &data, const QString &source)
+{
     m_data = data;
     QStringList fields;
     for (const QString &f : std::as_const(m_data.fields))
         fields << QStringLiteral("{%1}").arg(f);
     m_dataInfo->setText(tr("%1 — %2 labels. Fields: %3")
-                            .arg(QFileInfo(path).fileName())
+                            .arg(source)
                             .arg(m_data.rows.size())
                             .arg(fields.join(QStringLiteral(" "))));
     m_dataClear->setVisible(true);
@@ -559,8 +572,62 @@ void MainWindow::importData()
     refresh();
 }
 
+// The quick way to a handful of different labels: no file, just the lines.
+void MainWindow::editList()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("List of labels"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *hint = new QLabel(tr("One label per line. \"|\" starts a new line within a label; "
+                               "lines starting with \"#\" are left out."));
+    hint->setWordWrap(true);
+    auto *edit = new QPlainTextEdit;
+    edit->setPlainText(m_listText);
+    edit->setPlaceholderText(tr("Kitchen\nGarage | north wall\nAttic"));
+    edit->setLineWrapMode(QPlainTextEdit::NoWrap);
+    edit->setMinimumSize(360, 220);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(hint);
+    layout->addWidget(edit, 1);
+    layout->addWidget(buttons);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QString text = edit->toPlainText();
+    const DataSet list = parseList(text);
+    if (!list.error.isEmpty()) {
+        // Emptied on purpose: that is how a list is taken away again.
+        if (!m_listText.isEmpty())
+            clearData();
+        return;
+    }
+    // The entries reach the label through their field. Text that does not use
+    // it would print the same label over and over, so put the field there —
+    // and remember what it replaced, for when the list goes away.
+    const QString field = QStringLiteral("{%1}").arg(ListField);
+    if (!m_text->toPlainText().contains(field, Qt::CaseInsensitive)) {
+        if (m_listText.isEmpty())
+            m_textBeforeList = m_text->toPlainText();
+        const QSignalBlocker blocker(m_text);
+        m_text->setPlainText(field);
+    }
+    m_listText = text;
+    useData(list, tr("List"));
+}
+
 void MainWindow::clearData()
 {
+    // A label that still reads "{label}" means nothing without the list.
+    if (!m_listText.isEmpty()
+        && m_text->toPlainText().trimmed().compare(QStringLiteral("{%1}").arg(ListField),
+                                                   Qt::CaseInsensitive) == 0) {
+        const QSignalBlocker blocker(m_text);
+        m_text->setPlainText(m_textBeforeList);
+    }
+    m_listText.clear();
+    m_textBeforeList.clear();
     m_data = DataSet();
     m_dataInfo->setText(tr("none"));
     m_dataClear->setVisible(false);

@@ -56,9 +56,11 @@ private slots:
     void insertSymbol();
     void saveDiagnostics();
     void importData();
+    void editList();
     void clearData();
 
 private:
+    void useData(const DataSet &data, const QString &source);
     QWidget *buildControls();
     Spec collectSpec() const;
     void updateStatusLabel();
@@ -76,7 +78,9 @@ private:
     Spec m_spec;        // the label on show: one of the run, fields filled in
     Layout m_layout;
     Batch m_batch;      // every label Print will send
-    DataSet m_data;     // imported table, empty when there is none
+    DataSet m_data;     // imported table or typed list, empty when there is none
+    QString m_listText;         // the list as typed, kept for editing it again
+    QString m_textBeforeList;   // label text the list's "{label}" replaced
 
     PreviewWidget *m_preview = nullptr;
     QPlainTextEdit *m_text = nullptr;
