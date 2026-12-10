@@ -92,6 +92,14 @@ struct QueueOptions {
 QueueOptions parseQueueOptions(const QString &lpoptionsOutput);
 QueueOptions queueOptions(const QString &printer);
 
+// Whether a resolution other than the standard one can be trusted on this model.
+// Not on the PT-P900 series: with printer-driver-ptouch 1.7.1 a 360x720 or
+// 360x180 dpi job comes out as blank tape of the right length (seen twice on a
+// PT-P950NW, 2026-12-10). For those resolutions the driver announces media type
+// 0x09 in the print information (ESC i z) instead of leaving the type open, and
+// the queue offers no way to stop it.
+bool resolutionChoiceWorks(const QString &model);
+
 // The arguments `lp` gets for a job. Declared here for the tests.
 QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &printer,
                         const QString &pdfPath, int copies, int pages,

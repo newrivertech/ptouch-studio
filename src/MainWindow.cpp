@@ -518,12 +518,14 @@ QWidget *MainWindow::buildControls()
     auto *printerForm = new QFormLayout(m_printerGroup);
     m_halfCut = new QCheckBox(tr("Half cut"));
     m_halfCut->setChecked(true);
-    m_halfCut->setToolTip(tr("Cuts through the tape but not its backing, so labels "
-                             "peel off a strip (\"crack and peel\")."));
+    m_halfCut->setToolTip(tr("Scores the tape, not its backing, after the blank leader and "
+                             "between the labels of a strip, so each peels off (\"crack and "
+                             "peel\"). Without it a strip comes out with no marks at all."));
     m_chain = new QCheckBox(tr("Chain printing"));
     m_chain->setToolTip(tr("No feed and cut when the job ends: the last label stays in the "
                            "printer until the next job, or the feed button, pushes it out. "
-                           "Saves the stretch of tape between print head and cutter."));
+                           "That next job then starts without the blank leader a job "
+                           "otherwise begins with."));
     m_resolution = new QComboBox;
     m_resolution->setToolTip(tr("Finer along the tape helps small text and codes; "
                                 "draft prints faster."));
@@ -709,7 +711,10 @@ void MainWindow::applyQueueOptions(const QueueOptions &queue)
     const QString resolution = m_resolution->currentData().toString();
     const QString standard = queue.defaults.value(QStringLiteral("Resolution"));
     m_resolution->clear();
-    for (const QString &value : queue.resolutions()) {
+    // Where another resolution is known to print blank, none is offered.
+    const QStringList resolutionChoices = resolutionChoiceWorks(m_config.model)
+                                              ? queue.resolutions() : QStringList();
+    for (const QString &value : resolutionChoices) {
         // "360x720dpi" -> "360 × 720 dpi", with what it is for.
         QString text = value;
         text.replace(QLatin1Char('x'), QStringLiteral(" × ")).replace(QStringLiteral("dpi"),

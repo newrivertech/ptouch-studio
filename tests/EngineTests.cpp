@@ -534,9 +534,13 @@ void testQueueOptions()
     spec.chain = true;
     spec.resolution = QStringLiteral("360x720dpi");
     a = args(spec, 1, 2, big);
-    check(a.contains(QStringLiteral("HalfCut=False")) && a.contains(QStringLiteral("AutoEject=False"))
-              && a.contains(QStringLiteral("Resolution=360x720dpi")),
-          "lp: half cut off, chain printing and high resolution on request");
+    check(a.contains(QStringLiteral("HalfCut=False")) && a.contains(QStringLiteral("AutoEject=False")),
+          "lp: half cut off and chain printing on request");
+    check(!a.contains(QStringLiteral("Resolution")),
+          "lp: no resolution for a PT-P900 series printer, where it prints blank");
+    spec.model = QStringLiteral("PT-9700PC");
+    check(args(spec, 1, 2, big).contains(QStringLiteral("Resolution=360x720dpi")),
+          "lp: high resolution on request elsewhere");
     spec.resolution = QStringLiteral("1200dpi");
     check(!args(spec, 1, 1, big).contains(QStringLiteral("Resolution")),
           "lp: a resolution the queue does not have is not sent");

@@ -318,6 +318,10 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
         "AutoCut/Auto Cut: *True False\n"
         "AutoEject/Auto Eject: *True False\n"));
 
+    // The machine running the tests may have a printer of its own set up;
+    // which model the window believes in is decided here.
+    w.m_config.model.clear();
+
     w.applyQueueOptions(QueueOptions());
     check(!w.m_printerGroup->isVisibleTo(&w) && w.m_cutEvery->count() == 2,
           "a queue that offers nothing shows no printer options");
@@ -347,6 +351,15 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
         QApplication::processEvents();
         w.m_printerGroup->grab().save(shot);
     }
+
+    // Where another resolution prints blank, there is no choice to get wrong.
+    w.m_config.model = QStringLiteral("PT-P950NW");
+    w.applyQueueOptions(big);
+    check(!w.m_resolution->isVisibleTo(&w) && w.collectSpec().resolution.isEmpty()
+              && w.m_halfCut->isVisibleTo(&w),
+          "a PT-P950NW is offered no resolution, the rest stays");
+    w.m_config.model.clear();
+    w.applyQueueOptions(big);
 
     w.m_cut->setChecked(false);
     check(!w.m_chain->isEnabled() && !w.m_cutEvery->isEnabled() && !w.collectSpec().chain,

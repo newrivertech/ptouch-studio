@@ -204,11 +204,20 @@ soon as it is typed.
 severed: once at its end, after every label, or — where the printer can count —
 after every N labels. The **Printer** group appears when the queue offers more:
 *Half cut* (through the tape but not its backing), *Chain printing* (no feed and
-cut at the end of the job; the last label waits in the printer) and *Resolution*.
+cut at the end of the job; the last label waits in the printer) and *Resolution*
+(not on the PT-P900 series, see below).
 On the command line these are `--cut-each`, `--cut-every N`, `--no-half-cut`,
 `--chain` and `--resolution standard|high|draft`. What a queue offers differs by
 model — `lpoptions -p <queue> -l` lists it — and nothing it lacks is offered or
 sent.
+
+As seen on a PT-P950NW with 12 mm tape: every job starts with about 24 mm of
+blank leader. With half cut on, the leader and the labels of a strip are scored
+and peel off one by one; with it off a strip has no marks. A piece that would
+come out shorter than about 22 mm is padded with blank tape. After a job with
+chain printing the next one starts without a leader. A resolution other than the
+standard one prints blank tape there with printer-driver-ptouch 1.7.1, so none is
+offered for that series.
 
 While a job is under way the status line says how far it is, and **Cancel job**
 takes it out of the queue. That works for as long as CUPS still holds the job — a

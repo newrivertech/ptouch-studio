@@ -123,10 +123,14 @@ Placeholders in the text:
 Cutting and resolution (what the printer's queue offers; lpoptions -l lists it):
   --no-cut          no cut at all, not even at the end
   --chain           cuts within the job, none at its end: the last label waits
-                    in the printer and saves the feed to the cutter
-  --no-half-cut     no half cut, on printers that make one
-  --resolution high finer along the tape (360x720 dpi on a PT-P900 series),
-                    for small text and codes; "draft" is the coarse one
+                    in the printer; the next job pushes it out and starts
+                    without the blank leader a job otherwise begins with
+  --no-half-cut     no half cut. With it (the default) the leader and the
+                    labels of a strip are scored through the tape, not the
+                    backing, and peel off; without it a strip has no marks
+  --resolution high finer along the tape, for small text and codes; "draft"
+                    is the coarse one. Not on the PT-P900 series, where
+                    anything but standard prints blank with the current driver
 
 Try it first:
   --pdf FILE writes the label or the whole run to a PDF and prints nothing.
@@ -265,6 +269,14 @@ int cmdPrint(const QStringList &args)
         const bool wantsResolution = p.isSet(QStringLiteral("resolution"));
         if (wantsResolution || spec.cutEvery >= 2 || !spec.halfCut) {
             const QueueOptions queue = queueOptions(cfg.printer);
+            if (wantsResolution && !resolutionChoiceWorks(cfg.model)
+                && queue.resolution(p.value(QStringLiteral("resolution")))
+                       != queue.defaults.value(QStringLiteral("Resolution"))) {
+                err() << QStringLiteral("On the %1 only the standard resolution prints: with "
+                                        "the current driver any other comes out as blank tape.")
+                             .arg(cfg.model) << Qt::endl;
+                return 2;
+            }
             if (wantsResolution) {
                 spec.resolution = queue.resolution(p.value(QStringLiteral("resolution")));
                 if (spec.resolution.isEmpty()) {
