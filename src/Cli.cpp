@@ -199,8 +199,8 @@ int cmdPrint(const QStringList &args)
     p.addOption({QStringLiteral("cut-each"),
                  QStringLiteral("cut after every label of a run instead of once at its end")});
     p.addOption({QStringLiteral("cut-every"),
-                 QStringLiteral("cut after every N labels of a run (printers that can "
-                                "count them)"),
+                 QStringLiteral("cut after every N labels of a run; sent as chained jobs "
+                                "of N labels (printers with chain printing)"),
                  QStringLiteral("N")});
     p.addOption({QStringLiteral("no-half-cut"),
                  QStringLiteral("no half cut (through the tape, not the backing) where the "

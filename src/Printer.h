@@ -54,8 +54,8 @@ private:
 
     QTimer m_timer;
     QString m_printer;
-    QString m_jobId;
-    QString m_pdfPath;
+    QStringList m_jobIds;    // one job, or the chained parts of a split run
+    QStringList m_pdfPaths;
     QString m_device;
     double m_tapeMm = 0;                 // length of the whole job
     std::optional<PrintWatch> m_watch;   // set once the queue has let the job go
@@ -82,7 +82,8 @@ struct QueueOptions {
     {
         return choices.value(option).contains(value);
     }
-    int maxCutEvery() const;               // largest "cut every N", 0 without the option
+    int maxCutEvery() const;               // largest "cut every N" a run can ask for
+    int maxCutLabel() const;               // largest value of the queue's own counter
     QStringList resolutions() const { return choices.value(QStringLiteral("Resolution")); }
     // The queue's value for "standard", "high", "draft" or one of its own names;
     // empty when it has nothing of the kind. High is the choice with the finer
@@ -100,10 +101,27 @@ QueueOptions queueOptions(const QString &printer);
 // the queue offers no way to stop it.
 bool resolutionChoiceWorks(const QString &model);
 
-// The arguments `lp` gets for a job. Declared here for the tests.
+// A run cut after every N labels does not go out as one job. The printer's own
+// counter ("cut every") takes the blank leader at the start of a job for a
+// label, so four labels cut every two came out as 1 / 2+3 / 4. Instead the run
+// is split into jobs of N labels that are chained: a chained job is neither fed
+// nor cut at its end, the next one cuts it off and starts without a leader.
+// Within each part the counter is set so that its one cut falls at the end:
+// N for a chained part, N + 1 for the first, which has the leader in front.
+struct JobPart {
+    int first = 0;        // index of its first label
+    int count = 0;        // labels in it
+    int cutLabel = 0;     // value for the printer's counter, 0 = leave it alone
+    bool chain = false;   // not fed and cut at its end: another part follows
+    bool split = false;   // one of several parts
+};
+QList<JobPart> planJobParts(int labels, const Spec &spec, const QueueOptions &queue);
+
+// The arguments `lp` gets for a job, or for one part of a split run. Declared
+// here for the tests.
 QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &printer,
                         const QString &pdfPath, int copies, int pages,
-                        const QueueOptions &queue);
+                        const QueueOptions &queue, const JobPart *part = nullptr);
 
 // lp, lpstat and cancel go through this. Tests replace it so that no job ever
 // reaches a queue; `exitCode` may be null. An empty function restores the real one.

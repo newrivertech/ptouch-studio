@@ -89,12 +89,38 @@ QString parseJobId(const QString &output)
 // cutter, so cutting per label can waste more tape than the labels use.
 } // namespace
 
-int QueueOptions::maxCutEvery() const
+int QueueOptions::maxCutLabel() const
 {
     int most = 0;
     for (const QString &value : choices.value(QStringLiteral("CutLabel")))
         most = std::max(most, value.toInt());
     return most;
+}
+
+// One less than the counter reaches: the first part of a split run needs N + 1.
+// And nothing without chain printing, which is what joins the parts.
+int QueueOptions::maxCutEvery() const
+{
+    return has(QStringLiteral("AutoEject")) ? std::max(0, maxCutLabel() - 1) : 0;
+}
+
+QList<JobPart> planJobParts(int labels, const Spec &spec, const QueueOptions &queue)
+{
+    const int every = std::min(spec.cutEvery, queue.maxCutEvery());
+    if (!spec.autocut || every < 2 || labels <= every)
+        return {JobPart{0, labels, 0, false, false}};
+
+    QList<JobPart> parts;
+    for (int first = 0; first < labels; first += every) {
+        JobPart part;
+        part.first = first;
+        part.count = std::min(every, labels - first);
+        part.cutLabel = first == 0 ? every + 1 : every;
+        part.chain = first + part.count < labels;
+        part.split = true;
+        parts << part;
+    }
+    return parts;
 }
 
 bool resolutionChoiceWorks(const QString &model)
@@ -163,12 +189,18 @@ QueueOptions queueOptions(const QString &printer)
 
 QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &printer,
                         const QString &pdfPath, int copies, int pages,
-                        const QueueOptions &queue)
+                        const QueueOptions &queue, const JobPart *part)
 {
     const int sheets = std::max(1, copies) * std::max(1, pages);
+    const bool split = part && part->split;
     // A single label has no "between" to cut; a run of copies stays joined and
-    // is severed once, when the job ends — unless separate labels were asked for.
-    const bool cutBetween = spec.autocut && (sheets == 1 || spec.cutEvery >= 1);
+    // is severed once, when the job ends — unless separate labels were asked
+    // for. A part of a split run cuts by the printer's counter, set so that the
+    // one cut falls at the part's end.
+    const bool cutBetween = spec.autocut && (sheets == 1 || spec.cutEvery == 1 || split);
+    // Chain printing asked for by name holds back the end of the whole run;
+    // between the parts of a split run it is what joins them.
+    const bool eject = spec.autocut && !(split ? part->chain || spec.chain : spec.chain);
     const auto flag = [](bool on) { return on ? QStringLiteral("True") : QStringLiteral("False"); };
     // Mirroring is already baked into the PDF so the preview stays truthful.
     QStringList args = {
@@ -185,17 +217,15 @@ QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &p
         QStringLiteral("-o"), QStringLiteral("ExtraMargin=%1mm").arg(cutterFeedMm(spec.model)),
         QStringLiteral("-o"), QStringLiteral("AutoCut=%1").arg(flag(cutBetween)),
         // Without this the tape is cut at the end of the job even when the
-        // user asked for no cut at all. Chain printing is the same switch,
-        // asked for by name: cuts between the labels stay, the last one waits.
-        QStringLiteral("-o"), QStringLiteral("AutoEject=%1").arg(flag(spec.autocut && !spec.chain))};
+        // user asked for no cut at all.
+        QStringLiteral("-o"), QStringLiteral("AutoEject=%1").arg(flag(eject))};
 
     // What follows exists on some models only, and each is said outright where
     // it does: a default left alone is a default someone may have changed.
     if (queue.has(QStringLiteral("CutLabel"))) {
         // 0 leaves the counting to AutoCut, i.e. every label or none.
-        const int every = cutBetween && spec.cutEvery >= 2
-                              ? std::min(spec.cutEvery, queue.maxCutEvery()) : 0;
-        args << QStringLiteral("-o") << QStringLiteral("CutLabel=%1").arg(every);
+        const int counter = split ? std::min(part->cutLabel, queue.maxCutLabel()) : 0;
+        args << QStringLiteral("-o") << QStringLiteral("CutLabel=%1").arg(counter);
     }
     if (queue.has(QStringLiteral("HalfCut")))
         args << QStringLiteral("-o") << QStringLiteral("HalfCut=%1").arg(flag(spec.halfCut));
@@ -219,14 +249,6 @@ QString tempPdfPath()
     return path;
 }
 
-bool jobStillQueued(const QString &printer, const QString &jobId)
-{
-    const QString out = runCommand(QStringLiteral("lpstat"),
-                                   {QStringLiteral("-W"), QStringLiteral("not-completed"),
-                                    QStringLiteral("-o"), printer});
-    return out.contains(jobId);
-}
-
 QString queueTrouble(const QString &printer)
 {
     const QString out = runCommand(QStringLiteral("lpstat"), {QStringLiteral("-p"), printer});
@@ -241,6 +263,88 @@ QString queueTrouble(const QString &printer)
     }
     return QStringLiteral("The queue was stopped because the printer could not be "
                           "reached. Re-enable it with \"cupsenable %1\".").arg(printer);
+}
+
+bool anyStillQueued(const QString &printer, const QStringList &jobIds)
+{
+    if (jobIds.isEmpty())
+        return false;
+    const QString out = runCommand(QStringLiteral("lpstat"),
+                                   {QStringLiteral("-W"), QStringLiteral("not-completed"),
+                                    QStringLiteral("-o"), printer});
+    for (const QString &id : jobIds)
+        if (out.contains(id))
+            return true;
+    return false;
+}
+
+// What went to the queue: one job, or the chained parts of a split run.
+struct Submitted {
+    QStringList jobIds;
+    QStringList pdfs;
+    PageSize page{0, 0};
+    int labels = 0;
+    QString error;   // lp refused; whatever had been queued before is cancelled
+};
+
+Submitted submitJobs(const QList<Spec> &specs, const QList<Layout> &layouts,
+                     const QString &printer)
+{
+    Submitted sent;
+    const Spec &spec = specs.first();
+    const QueueOptions queue = queueOptions(printer);
+
+    // Splitting works on labels, so copies that lp would make are laid out here.
+    QList<Spec> labelSpecs = specs;
+    QList<Layout> labelLayouts = layouts;
+    int copies = std::max(1, spec.copies);
+    const int every = std::min(spec.cutEvery, queue.maxCutEvery());
+    if (spec.autocut && every >= 2 && copies > 1 && int(specs.size()) * copies > every) {
+        labelSpecs.clear();
+        labelLayouts.clear();
+        for (int i = 0; i < specs.size(); ++i)
+            for (int c = 0; c < copies; ++c) {
+                labelSpecs << specs.at(i);
+                labelLayouts << layouts.at(i);
+            }
+        copies = 1;
+    }
+    sent.labels = int(labelSpecs.size()) * copies;
+
+    const QList<JobPart> parts = planJobParts(int(labelSpecs.size()) * copies, spec, queue);
+    for (const JobPart &part : parts) {
+        const QString pdf = tempPdfPath();
+        sent.pdfs << pdf;
+        const QList<Spec> partSpecs = part.split ? labelSpecs.mid(part.first, part.count) : labelSpecs;
+        const QList<Layout> partLayouts = part.split ? labelLayouts.mid(part.first, part.count)
+                                                     : labelLayouts;
+        sent.page = writePdf(pdf, partSpecs, partLayouts);
+        const QStringList args = lpArguments(spec, sent.page, printer, pdf, copies,
+                                             int(partSpecs.size()), queue, &part);
+        log::field(QStringLiteral("page size"),
+                   QStringLiteral("%1 x %2 pt").arg(sent.page.widthPt).arg(sent.page.heightPt));
+        log::field(QStringLiteral("pdf"),
+                   QStringLiteral("%1 (%2 bytes)").arg(pdf).arg(QFileInfo(pdf).size()));
+        log::field(QStringLiteral("lp"), args.join(QLatin1Char(' ')));
+
+        int code = 0;
+        const QString out = runCommand(QStringLiteral("lp"), args, &code);
+        log::field(QStringLiteral("lp exit"), QString::number(code));
+        log::block(QStringLiteral("lp output"), out);
+        if (code != 0) {
+            // Half a run is worse than none: take back what is still waiting.
+            for (const QString &id : std::as_const(sent.jobIds))
+                runCommand(QStringLiteral("cancel"), {id});
+            sent.error = out.trimmed().isEmpty() ? QStringLiteral("lp refused the job.")
+                                                 : out.trimmed();
+            return sent;
+        }
+        const QString id = parseJobId(out);
+        log::field(QStringLiteral("job id"), id.isEmpty() ? QStringLiteral("(none)") : id);
+        if (!id.isEmpty())
+            sent.jobIds << id;
+    }
+    return sent;
 }
 
 } // namespace
@@ -268,51 +372,33 @@ void PrintJob::start(const QList<Spec> &specs, const QList<Layout> &layouts,
     if (running() || specs.isEmpty())
         return;
     const Spec &spec = specs.first();
-    const int pages = int(specs.size());
     if (printer.isEmpty()) {
         emit finished(false, QStringLiteral("No print queue configured."));
         return;
     }
 
     m_printer = printer;
-    m_copies = std::max(1, spec.copies) * pages;   // labels leaving the printer
     m_elapsed = 0;
-    m_pdfPath = tempPdfPath();
     m_device = device;
     m_watch.reset();
     m_timer.setInterval(PollIntervalMs);
 
-    const PageSize page = writePdf(m_pdfPath, specs, layouts);
-    m_tapeMm = jobTapeMm(page, m_copies);
-
     log::section(QStringLiteral("print job"));
     log::field(QStringLiteral("queue"), printer);
     log::field(QStringLiteral("tape"), QStringLiteral("%1 mm").arg(spec.tapeMm));
-    log::field(QStringLiteral("copies / autocut"),
-               QStringLiteral("%1 / %2").arg(m_copies).arg(spec.autocut ? "on" : "off"));
-    log::field(QStringLiteral("page size"),
-               QStringLiteral("%1 x %2 pt").arg(page.widthPt).arg(page.heightPt));
-    log::field(QStringLiteral("pdf"),
-               QStringLiteral("%1 (%2 bytes)").arg(m_pdfPath).arg(QFileInfo(m_pdfPath).size()));
-    const QStringList args = lpArguments(spec, page, printer, m_pdfPath, spec.copies, pages,
-                                         queueOptions(printer));
-    log::field(QStringLiteral("lp"), args.join(QLatin1Char(' ')));
-
     emit progress(QStringLiteral("Submitting job …"));
 
-    int code = 0;
-    const QString out = runCommand(QStringLiteral("lp"), args, &code);
-    log::field(QStringLiteral("lp exit"), QString::number(code));
-    log::block(QStringLiteral("lp output"), out);
-    if (code != 0) {
-        done(false, out.trimmed().isEmpty()
-                        ? QStringLiteral("lp refused the job.")
-                        : out.trimmed());
+    const Submitted sent = submitJobs(specs, layouts, printer);
+    m_pdfPaths = sent.pdfs;
+    m_jobIds = sent.jobIds;
+    m_copies = sent.labels;   // labels leaving the printer
+    m_tapeMm = jobTapeMm(sent.page, m_copies);
+    log::field(QStringLiteral("labels / autocut"),
+               QStringLiteral("%1 / %2").arg(m_copies).arg(spec.autocut ? "on" : "off"));
+    if (!sent.error.isEmpty()) {
+        done(false, sent.error);
         return;
     }
-
-    m_jobId = parseJobId(out);
-    log::field(QStringLiteral("job id"), m_jobId.isEmpty() ? QStringLiteral("(none)") : m_jobId);
     emit progress(what() + QStringLiteral(" …"));
     m_timer.start();
 }
@@ -329,20 +415,35 @@ bool PrintJob::cancel()
 {
     if (!running())
         return false;
-    if (m_watch || m_jobId.isEmpty() || !jobStillQueued(m_printer, m_jobId)) {
+    if (m_watch || !anyStillQueued(m_printer, m_jobIds)) {
         emit progress(QStringLiteral("Too late to cancel — the job is already with the printer."));
         return false;
     }
-    const QString out = runCommand(QStringLiteral("cancel"), {m_jobId});
+    // A split run is several jobs; those already through cannot be called back.
+    const QString before = runCommand(QStringLiteral("lpstat"),
+                                      {QStringLiteral("-W"), QStringLiteral("not-completed"),
+                                       QStringLiteral("-o"), m_printer});
+    int waiting = 0;
+    QString out;
+    for (const QString &id : std::as_const(m_jobIds)) {
+        if (!before.contains(id))
+            continue;
+        ++waiting;
+        out += runCommand(QStringLiteral("cancel"), {id});
+    }
     log::block(QStringLiteral("cancel output"), out);
-    if (jobStillQueued(m_printer, m_jobId)) {
+    if (anyStillQueued(m_printer, m_jobIds)) {
         emit progress(QStringLiteral("The queue did not let go of the job: %1")
                           .arg(out.trimmed().isEmpty() ? QStringLiteral("no reason given")
                                                        : out.trimmed()));
         return false;
     }
-    done(true, QStringLiteral("Cancelled — the job was taken out of the queue before it "
-                              "reached the printer."));
+    const int gone = int(m_jobIds.size()) - waiting;
+    done(true, gone == 0
+                   ? QStringLiteral("Cancelled — the job was taken out of the queue before it "
+                                    "reached the printer.")
+                   : QStringLiteral("Cancelled the rest — %1 of %2 parts of the run had already "
+                                    "gone to the printer.").arg(gone).arg(m_jobIds.size()));
     return true;
 }
 
@@ -354,7 +455,7 @@ void PrintJob::poll()
     }
     m_elapsed += PollIntervalMs / 1000;
 
-    if (!m_jobId.isEmpty() && jobStillQueued(m_printer, m_jobId)) {
+    if (anyStillQueued(m_printer, m_jobIds)) {
         if (m_elapsed >= 20)
             emit progress(QStringLiteral("Printer has not responded for %1 s — switched on? "
                                          "The job can still be cancelled.").arg(m_elapsed));
@@ -419,10 +520,9 @@ void PrintJob::done(bool ok, const QString &message)
                (ok ? QStringLiteral("ok — ") : QStringLiteral("FAILED — ")) + message);
     m_timer.stop();
     m_watch.reset();
-    if (!m_pdfPath.isEmpty()) {
-        QFile::remove(m_pdfPath);
-        m_pdfPath.clear();
-    }
+    for (const QString &pdf : std::as_const(m_pdfPaths))
+        QFile::remove(pdf);
+    m_pdfPaths.clear();
     emit finished(ok, message);
 }
 
@@ -441,48 +541,32 @@ PrintResult printAndWait(const QList<Spec> &specs, const QList<Layout> &layouts,
         result.message = QStringLiteral("Nothing to print.");
         return result;
     }
-    const Spec &spec = specs.first();
-    const int pages = int(specs.size());
-
     if (printer.isEmpty()) {
         result.message = QStringLiteral("No print queue configured. "
                                         "Run \"ptouch-studio setup\" first.");
         return result;
     }
 
-    const QString pdf = tempPdfPath();
-    const PageSize page = writePdf(pdf, specs, layouts);
-    result.lengthPt = page.heightPt;
-
-    const int copies = std::max(1, spec.copies);
-    const QStringList args = lpArguments(spec, page, printer, pdf, copies, pages,
-                                         queueOptions(printer));
     log::section(QStringLiteral("print job (cli)"));
     log::field(QStringLiteral("queue"), printer);
-    log::field(QStringLiteral("page size"),
-               QStringLiteral("%1 x %2 pt").arg(page.widthPt).arg(page.heightPt));
-    log::field(QStringLiteral("pdf"),
-               QStringLiteral("%1 (%2 bytes)").arg(pdf).arg(QFileInfo(pdf).size()));
-    log::field(QStringLiteral("lp"), args.join(QLatin1Char(' ')));
-
-    int code = 0;
-    const QString out = runCommand(QStringLiteral("lp"), args, &code);
-    log::field(QStringLiteral("lp exit"), QString::number(code));
-    log::block(QStringLiteral("lp output"), out);
-    if (code != 0) {
-        QFile::remove(pdf);
-        result.message = out.trimmed();
+    const Submitted sent = submitJobs(specs, layouts, printer);
+    const PageSize page = sent.page;
+    result.lengthPt = page.heightPt;
+    const auto removePdfs = [&sent] {
+        for (const QString &pdf : sent.pdfs)
+            QFile::remove(pdf);
+    };
+    if (!sent.error.isEmpty()) {
+        removePdfs();
+        result.message = sent.error;
         return result;
     }
 
-    const QString jobId = parseJobId(out);
     QElapsedTimer timer;
     timer.start();
-    while (!jobId.isEmpty() && jobStillQueued(printer, jobId)
-           && timer.elapsed() < timeoutSeconds * 1000) {
+    while (anyStillQueued(printer, sent.jobIds) && timer.elapsed() < timeoutSeconds * 1000)
         QThread::msleep(500);
-    }
-    QFile::remove(pdf);
+    removePdfs();
 
     const QString trouble = queueTrouble(printer);
     if (!trouble.isEmpty()) {
@@ -490,18 +574,17 @@ PrintResult printAndWait(const QList<Spec> &specs, const QList<Layout> &layouts,
         log::field(QStringLiteral("result"), QStringLiteral("FAILED — ") + trouble);
         return result;
     }
-    if (!jobId.isEmpty() && jobStillQueued(printer, jobId)) {
+    if (anyStillQueued(printer, sent.jobIds)) {
         result.message = QStringLiteral("Job is still queued — is the printer switched on?");
         log::field(QStringLiteral("result"), QStringLiteral("FAILED — still queued"));
         return result;
     }
 
-    result.message = copies * pages > 1
-                         ? QStringLiteral("%1 labels printed").arg(copies * pages)
-                         : QStringLiteral("label printed");
+    result.message = sent.labels > 1 ? QStringLiteral("%1 labels printed").arg(sent.labels)
+                                     : QStringLiteral("label printed");
     if (isNetworkDevice(device)) {
         // The data is with the printer; now follow the printer itself.
-        PrintWatch watch(printWatchTimeoutMs(jobTapeMm(page, copies * pages)));
+        PrintWatch watch(printWatchTimeoutMs(jobTapeMm(page, sent.labels)));
         QElapsedTimer clock;
         clock.start();
         while (watch.feed(queryStatus(device, WatchReplyMs), int(clock.elapsed()))

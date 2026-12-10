@@ -482,7 +482,8 @@ void testQueueOptions()
                                             QStringLiteral("360x720dpi")})
               && big.defaults.value(QStringLiteral("Resolution")) == QStringLiteral("360dpi"),
           "queue options: resolutions in the queue's order, default without its star");
-    check(big.maxCutEvery() == 10, "queue options: cut every N up to 10");
+    check(big.maxCutLabel() == 10 && big.maxCutEvery() == 9,
+          "queue options: the counter reaches 10, a run can be cut every 9 at most");
     const QueueOptions small = parseQueueOptions(QString::fromLatin1(P710Options));
     check(!small.has(QStringLiteral("HalfCut")) && small.maxCutEvery() == 0
               && small.resolutions().isEmpty(),
@@ -519,16 +520,49 @@ void testQueueOptions()
     a = args(spec, 1, 5, big);
     check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("CutLabel=0")),
           "lp: cut after every label");
-    spec.cutEvery = 3;
-    a = args(spec, 1, 6, big);
-    check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("CutLabel=3")),
-          "lp: cut after every third label");
+
+    // Cut every N: chained parts of N labels, never the printer's count over the
+    // whole run — it takes the leader for a label and came out as 1 / 2+3 / 4.
+    spec.cutEvery = 2;
+    QList<JobPart> parts = planJobParts(5, spec, big);
+    check(parts.size() == 3 && parts.at(0).first == 0 && parts.at(0).count == 2
+              && parts.at(1).first == 2 && parts.at(1).count == 2
+              && parts.at(2).first == 4 && parts.at(2).count == 1,
+          "parts: five labels cut every two go out as 2 + 2 + 1");
+    check(parts.at(0).cutLabel == 3 && parts.at(1).cutLabel == 2,
+          "parts: the first counts the leader as well, the others only their labels");
+    check(parts.at(0).chain && parts.at(1).chain && !parts.at(2).chain,
+          "parts: all but the last are chained to the next");
+    a = lpArguments(spec, page, QStringLiteral("q"), QStringLiteral("x.pdf"), 1, 2, big, &parts[0])
+            .join(QLatin1Char(' '));
+    check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("CutLabel=3"))
+              && a.contains(QStringLiteral("AutoEject=False")),
+          "lp: the first part cuts at its end and waits for the next");
+    a = lpArguments(spec, page, QStringLiteral("q"), QStringLiteral("x.pdf"), 1, 1, big, &parts[2])
+            .join(QLatin1Char(' '));
+    check(a.contains(QStringLiteral("AutoEject=True")) && a.contains(QStringLiteral("CutLabel=2")),
+          "lp: the last part is fed and cut");
+    spec.chain = true;
+    check(lpArguments(spec, page, QStringLiteral("q"), QStringLiteral("x.pdf"), 1, 1, big, &parts[2])
+              .join(QLatin1Char(' ')).contains(QStringLiteral("AutoEject=False")),
+          "lp: unless chain printing was asked for, then the run's end waits too");
+    spec.chain = false;
+    parts = planJobParts(2, spec, big);
+    check(parts.size() == 1 && !parts.at(0).split, "parts: a run no longer than N is one job");
+    a = args(spec, 1, 2, big);
+    check(a.contains(QStringLiteral("AutoCut=False")) && a.contains(QStringLiteral("CutLabel=0")),
+          "lp: and that job is one strip, the printer's counter left alone");
     spec.cutEvery = 50;
-    check(args(spec, 1, 60, big).contains(QStringLiteral("CutLabel=10")),
-          "lp: no more than the queue can count");
-    check(!args(spec, 1, 60, small).contains(QStringLiteral("CutLabel"))
+    check(planJobParts(60, spec, big).at(1).cutLabel == 9,
+          "parts: no more per part than the queue can count");
+    check(planJobParts(60, spec, small).size() == 1
+              && !args(spec, 1, 60, small).contains(QStringLiteral("CutLabel"))
               && !args(spec, 1, 60, small).contains(QStringLiteral("HalfCut")),
-          "lp: a queue without the options is sent none of them");
+          "parts: a queue without the options gets one job and none of them");
+    spec.autocut = false;
+    spec.cutEvery = 2;
+    check(planJobParts(5, spec, big).size() == 1, "parts: no cutting, no splitting");
+    spec.autocut = true;
     spec.cutEvery = 0;
     spec.halfCut = false;
     spec.chain = true;
@@ -549,6 +583,49 @@ void testQueueOptions()
     a = args(spec, 1, 2, big);
     check(a.contains(QStringLiteral("AutoCut=False")) && a.contains(QStringLiteral("AutoEject=False")),
           "lp: no cut at all");
+
+    // The same through the queue, played by a stand-in: no job is sent.
+    QStringList lpCalls;
+    int next = 50;
+    setCommandRunner([&](const QString &program, const QStringList &args, int *) {
+        if (program == QStringLiteral("lpoptions"))
+            return QString::fromLatin1(P950Options);
+        if (program == QStringLiteral("lp")) {
+            lpCalls << args.join(QLatin1Char(' '));
+            return QStringLiteral("request id is no-such-queue-%1 (1 file(s))\n").arg(next++);
+        }
+        return QString();   // lpstat: nothing queued any more
+    });
+    Spec small8;
+    small8.autoSize = false;
+    small8.sizePt = 8;
+    small8.cutEvery = 2;
+    QList<Spec> specs;
+    QList<Layout> layouts;
+    for (int i = 0; i < 5; ++i) {
+        Spec one = small8;
+        one.text = QString::number(i + 1);
+        specs << one;
+        layouts << computeLayout(one);
+    }
+    const PrintResult r = printAndWait(specs, layouts, QStringLiteral("no-such-queue"));
+    check(r.ok && r.message.contains(QStringLiteral("5 labels")),
+          "split run: all its labels are reported");
+    check(lpCalls.size() == 3 && lpCalls.value(0).contains(QStringLiteral("CutLabel=3"))
+              && lpCalls.value(0).contains(QStringLiteral("AutoEject=False"))
+              && lpCalls.value(1).contains(QStringLiteral("CutLabel=2"))
+              && lpCalls.value(1).contains(QStringLiteral("AutoEject=False"))
+              && lpCalls.value(2).contains(QStringLiteral("AutoEject=True")),
+          "split run: three chained jobs, in order");
+
+    // Copies of one label are labels too.
+    lpCalls.clear();
+    small8.copies = 4;
+    const PrintResult c = printAndWait(small8, computeLayout(small8), QStringLiteral("no-such-queue"));
+    check(c.ok && c.message.contains(QStringLiteral("4 labels")) && lpCalls.size() == 2
+              && lpCalls.value(0).contains(QStringLiteral("-n 1 ")),
+          "split run: four copies cut every two are two jobs of two pages");
+    setCommandRunner({});
 }
 
 

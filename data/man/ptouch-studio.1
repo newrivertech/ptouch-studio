@@ -113,7 +113,9 @@ refused.
 Cut after every label of a run instead of once at its end.
 .TP
 .BI \-\-cut\-every " N"
-Cut after every \fIN\fR labels of a run, on printers that can count them.
+Cut after every \fIN\fR labels of a run. The run goes out as chained jobs of
+\fIN\fR labels each, so only the first has a leader; needs a printer whose queue
+offers chain printing and a label counter.
 .SS Placeholders
 .TP
 .BR {n} ", " {n:03}

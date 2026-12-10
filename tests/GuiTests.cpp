@@ -333,10 +333,10 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
     check(w.m_printerGroup->isVisibleTo(&w) && w.m_halfCut->isVisibleTo(&w)
               && w.m_chain->isVisibleTo(&w) && w.m_resolution->isVisibleTo(&w),
           "a PT-P950NW queue offers half cut, chain printing and resolution");
-    check(w.m_cutEvery->count() == 11 && w.m_resolution->count() == 3
+    check(w.m_cutEvery->count() == 10 && w.m_resolution->count() == 3
               && w.m_resolution->itemText(0).contains(QStringLiteral("standard"))
               && w.m_resolution->currentData().toString().isEmpty(),
-          "with cuts up to every 10 labels and three resolutions, the standard one chosen");
+          "with cuts up to every 9 labels and three resolutions, the standard one chosen");
 
     w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(3));
     w.m_halfCut->setChecked(false);
