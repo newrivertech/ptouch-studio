@@ -315,9 +315,16 @@ QWidget *MainWindow::buildControls()
     connect(m_text, &QPlainTextEdit::textChanged, this, &MainWindow::refresh);
     textLayout->addWidget(m_text);
 
+    auto *insertRow = new QHBoxLayout;
     m_symbolButton = new QPushButton(tr("Insert symbol …"));
     connect(m_symbolButton, &QPushButton::clicked, this, &MainWindow::insertSymbol);
-    textLayout->addWidget(m_symbolButton);
+    m_fieldButton = new QPushButton(tr("Insert field …"));
+    m_fieldButton->setToolTip(tr("A field is filled in per label of a run: a counter, "
+                                 "the date, or a column of the loaded data."));
+    connect(m_fieldButton, &QPushButton::clicked, this, &MainWindow::insertField);
+    insertRow->addWidget(m_symbolButton);
+    insertRow->addWidget(m_fieldButton);
+    textLayout->addLayout(insertRow);
 
     auto *form = new QFormLayout;
     m_font = new QFontComboBox;
@@ -1019,6 +1026,47 @@ void MainWindow::confirmAndPrint()
 
     setBusy(true, tr("Submitting job …"));
     m_job->start(m_batch.specs, m_batch.layouts, m_config.printer, m_config.device);
+}
+
+// The fields the text can use right now: the built-ins, then the columns of the
+// loaded data, in its order.
+QStringList MainWindow::fieldChoices() const
+{
+    QStringList choices = {QStringLiteral("{n}"), QStringLiteral("{n:03}"),
+                           QStringLiteral("{date}"), QStringLiteral("{time}")};
+    for (const QString &field : m_data.fields) {
+        // Braces in a column name would end the field early; such a column
+        // cannot be named in the text at all, so it is not offered.
+        if (!field.contains(QLatin1Char('{')) && !field.contains(QLatin1Char('}')))
+            choices << QStringLiteral("{%1}").arg(field);
+    }
+    return choices;
+}
+
+void MainWindow::insertField()
+{
+    const QStringList choices = fieldChoices();
+    const QStringList notes = {tr("counter: 1, 2, 3 …"), tr("counter with leading zeros: 001"),
+                               tr("today's date"), tr("the time now")};
+    QMenu menu(this);
+    for (int i = 0; i < choices.size(); ++i) {
+        if (i == notes.size())
+            menu.addSeparator();
+        const QString field = choices.at(i);
+        const QString note = i < notes.size() ? notes.at(i)
+                                              : tr("column of %1").arg(m_dataSource);
+        QAction *action = menu.addAction(QStringLiteral("%1    %2").arg(field, note));
+        connect(action, &QAction::triggered, this, [this, field] {
+            m_text->insertPlainText(field);
+            m_text->setFocus();
+        });
+    }
+    if (choices.size() == notes.size()) {
+        menu.addSeparator();
+        QAction *hint = menu.addAction(tr("Columns appear here once a list or table is loaded"));
+        hint->setEnabled(false);
+    }
+    menu.exec(m_fieldButton->mapToGlobal(QPoint(0, m_fieldButton->height())));
 }
 
 void MainWindow::insertSymbol()

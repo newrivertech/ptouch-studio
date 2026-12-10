@@ -195,6 +195,11 @@ for cells copied from a spreadsheet (first row naming the columns; plain lines a
 taken as a list), and a selector to page through the labels in the preview. A list arrives in the text as
 the field `{label}`, so `Room {label}` puts the same word in front of every entry.
 
+**Insert field …** beside the text lists the fields that can be used — the counter,
+date and time, and the columns of whatever is loaded — and puts the chosen one at
+the cursor. A field the data does not have is named in red under the preview as
+soon as it is typed.
+
 With a list or a table loaded, its rows appear below the preview. Only ticked rows
 are printed (**All** and **None** set every tick at once), a click on a row shows
 its label, and a double-click changes a cell — in the window only, the imported

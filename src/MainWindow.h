@@ -57,6 +57,7 @@ private slots:
     void savePdf();
     void openSetup();
     void insertSymbol();
+    void insertField();
     void saveDiagnostics();
     void importData();
     void editList();
@@ -68,6 +69,7 @@ private slots:
 
 private:
     void useData(const DataSet &data, const QString &source);
+    QStringList fieldChoices() const;
     void useList(const QString &text);
     void useTable(const DataSet &data, const QString &source);
     void leaveList();
@@ -98,6 +100,7 @@ private:
     PreviewWidget *m_preview = nullptr;
     QPlainTextEdit *m_text = nullptr;
     QPushButton *m_symbolButton = nullptr;
+    QPushButton *m_fieldButton = nullptr;
     QComboBox *m_tape = nullptr;
     QLabel *m_tapeStatus = nullptr;
     QPushButton *m_adopt = nullptr;

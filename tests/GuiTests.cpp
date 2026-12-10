@@ -20,6 +20,7 @@
 #include <QDialog>
 #include <QEventLoop>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -76,6 +77,7 @@ struct MainWindowTest {
     static void listOfLabels(MainWindow &w);
     static void rowsTable(MainWindow &w);
     static void paste(MainWindow &w);
+    static void fields(MainWindow &w);
 };
 
 void MainWindowTest::listOfLabels(MainWindow &w)
@@ -225,6 +227,48 @@ void MainWindowTest::paste(MainWindow &w)
     w.clearData();
 }
 
+void MainWindowTest::fields(MainWindow &w)
+{
+    w.clearData();
+    check(w.fieldChoices() == QStringList({QStringLiteral("{n}"), QStringLiteral("{n:03}"),
+                                           QStringLiteral("{date}"), QStringLiteral("{time}")}),
+          "without data the built-in fields are offered");
+
+    w.useData(parseData("name,asset id,odd{col\nSwitch,NR-7,x\n"), QStringLiteral("assets.csv"));
+    const QStringList choices = w.fieldChoices();
+    check(choices.mid(4) == QStringList({QStringLiteral("{name}"), QStringLiteral("{asset id}")}),
+          "with data its columns follow, except one that cannot be written as a field");
+
+    // The menu itself: pick the last entry, as a click would.
+    w.m_text->setPlainText(QStringLiteral("ID "));
+    w.m_text->moveCursor(QTextCursor::End);
+    QTimer::singleShot(100, qApp, [] {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu) {
+            check(false, "the field menu opens");
+            return;
+        }
+        QList<QAction *> entries;
+        for (QAction *a : menu->actions())
+            if (!a->isSeparator() && a->isEnabled())
+                entries << a;
+        check(entries.size() == 6 && entries.first()->text().startsWith(QStringLiteral("{n}")),
+              "the menu lists every choice");
+        entries.last()->trigger();
+        menu->close();
+    });
+    w.insertField();
+    check(w.m_text->toPlainText() == QStringLiteral("ID {asset id}")
+              && w.m_batch.specs.value(0).text == QStringLiteral("ID NR-7"),
+          "a pick lands at the cursor and is filled in");
+
+    // A slip of the keyboard shows up at once, not when Print is pressed.
+    w.m_text->setPlainText(QStringLiteral("{nmae}"));
+    check(!w.m_batch.errors.isEmpty() && w.m_warning->text().contains(QStringLiteral("nmae")),
+          "a field the data does not have is named as a problem while typing");
+    w.clearData();
+}
+
 } // namespace ptouch
 
 int main(int argc, char *argv[])
@@ -259,6 +303,7 @@ int main(int argc, char *argv[])
     MainWindowTest::listOfLabels(window);
     MainWindowTest::rowsTable(window);
     MainWindowTest::paste(window);
+    MainWindowTest::fields(window);
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;
