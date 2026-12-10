@@ -24,6 +24,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - "List …" in the interface: type or paste the labels of a run, one per line.
 - "Insert field …" lists the counter, date, time and the columns of the loaded
   data and inserts the chosen one into the text.
+- "Cancel job" while a job is still in the queue, and a status line that says how
+  long a job has been waiting or printing and how much tape a run takes.
 - "Paste" takes cells copied from a spreadsheet as the table of a run.
 - The rows of a list or an imported table are shown below the preview: tick the
   ones to print, click a row to see its label, double-click a cell to change it.

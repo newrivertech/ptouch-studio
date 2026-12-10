@@ -31,9 +31,20 @@ QString deliveredOnly(const QString &reason)
     return QStringLiteral("Job delivered, but its end could not be confirmed: %1.").arg(reason);
 }
 
+CommandRunner &commandRunner()
+{
+    static CommandRunner runner;
+    return runner;
+}
+
 QString runCommand(const QString &program, const QStringList &args,
                    int *exitCode = nullptr, int timeoutMs = 20000)
 {
+    if (commandRunner()) {
+        if (exitCode)
+            *exitCode = 0;
+        return commandRunner()(program, args, exitCode);
+    }
     QProcess p;
     p.setProcessChannelMode(QProcess::MergedChannels);
     p.start(program, args);
@@ -143,6 +154,11 @@ QString queueTrouble(const QString &printer)
 
 } // namespace
 
+void setCommandRunner(CommandRunner runner)
+{
+    commandRunner() = std::move(runner);
+}
+
 PrintJob::PrintJob(QObject *parent) : QObject(parent)
 {
     m_timer.setInterval(PollIntervalMs);
@@ -205,10 +221,37 @@ void PrintJob::start(const QList<Spec> &specs, const QList<Layout> &layouts,
 
     m_jobId = parseJobId(out);
     log::field(QStringLiteral("job id"), m_jobId.isEmpty() ? QStringLiteral("(none)") : m_jobId);
-    emit progress(m_copies > 1
-                      ? QStringLiteral("Printing %1 labels …").arg(m_copies)
-                      : QStringLiteral("Printing …"));
+    emit progress(what() + QStringLiteral(" …"));
     m_timer.start();
+}
+
+// "Printing 5 labels, about 320 mm of tape"
+QString PrintJob::what() const
+{
+    return m_copies > 1 ? QStringLiteral("Printing %1 labels, about %2 mm of tape")
+                              .arg(m_copies).arg(m_tapeMm, 0, 'f', 0)
+                        : QStringLiteral("Printing");
+}
+
+bool PrintJob::cancel()
+{
+    if (!running())
+        return false;
+    if (m_watch || m_jobId.isEmpty() || !jobStillQueued(m_printer, m_jobId)) {
+        emit progress(QStringLiteral("Too late to cancel — the job is already with the printer."));
+        return false;
+    }
+    const QString out = runCommand(QStringLiteral("cancel"), {m_jobId});
+    log::block(QStringLiteral("cancel output"), out);
+    if (jobStillQueued(m_printer, m_jobId)) {
+        emit progress(QStringLiteral("The queue did not let go of the job: %1")
+                          .arg(out.trimmed().isEmpty() ? QStringLiteral("no reason given")
+                                                       : out.trimmed()));
+        return false;
+    }
+    done(true, QStringLiteral("Cancelled — the job was taken out of the queue before it "
+                              "reached the printer."));
+    return true;
 }
 
 void PrintJob::poll()
@@ -220,8 +263,12 @@ void PrintJob::poll()
     m_elapsed += PollIntervalMs / 1000;
 
     if (!m_jobId.isEmpty() && jobStillQueued(m_printer, m_jobId)) {
-        if (m_elapsed == 20)
-            emit progress(QStringLiteral("Printer has not responded yet — switched on?"));
+        if (m_elapsed >= 20)
+            emit progress(QStringLiteral("Printer has not responded for %1 s — switched on? "
+                                         "The job can still be cancelled.").arg(m_elapsed));
+        else if (m_elapsed >= 3)
+            emit progress(QStringLiteral("%1 … waiting in the queue, %2 s")
+                              .arg(what()).arg(m_elapsed));
         if (m_elapsed >= TimeoutSeconds)
             done(false, QStringLiteral("The job has been queued for %1 s. Is the printer "
                                        "switched on and in range?").arg(m_elapsed));
@@ -250,6 +297,7 @@ void PrintJob::pollPrinter()
     const int elapsed = int(m_watchClock.elapsed());
     switch (m_watch->feed(queryStatus(m_device, WatchReplyMs), elapsed)) {
     case PrintWatch::State::Waiting:
+        emit progress(QStringLiteral("%1 … %2 s").arg(what()).arg(elapsed / 1000));
         return;
     case PrintWatch::State::Done:
         log::field(QStringLiteral("printer idle after"), QStringLiteral("%1 ms").arg(elapsed));

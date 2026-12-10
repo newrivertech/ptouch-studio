@@ -16,6 +16,7 @@
 #include "Engine.h"
 #include "Status.h"
 
+#include <functional>
 #include <optional>
 
 namespace ptouch {
@@ -32,6 +33,12 @@ public:
                const QString &device = QString());
     bool running() const { return m_timer.isActive(); }
 
+    // Takes the job out of the queue. That works for as long as CUPS still
+    // holds it — a printer that is off, a queue that is busy. Once the data is
+    // with the printer nothing can call it back; then this returns false and
+    // says so through progress(), and the job runs its course.
+    bool cancel();
+
 signals:
     void progress(const QString &message);
     void finished(bool ok, const QString &message);
@@ -39,6 +46,7 @@ signals:
 private:
     void poll();
     void pollPrinter();
+    QString what() const;
     void succeed(const QString &note = QString());
     void done(bool ok, const QString &message);
 
@@ -60,6 +68,12 @@ struct PrintResult {
     QString message;
     int lengthPt = 0;
 };
+// lp, lpstat and cancel go through this. Tests replace it so that no job ever
+// reaches a queue; `exitCode` may be null. An empty function restores the real one.
+using CommandRunner =
+    std::function<QString(const QString &program, const QStringList &args, int *exitCode)>;
+void setCommandRunner(CommandRunner runner);
+
 PrintResult printAndWait(const Spec &spec, const Layout &layout, const QString &printer,
                          const QString &device = QString(), int timeoutSeconds = 180);
 PrintResult printAndWait(const QList<Spec> &specs, const QList<Layout> &layouts,

@@ -138,6 +138,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(m_pdfButton, &QPushButton::clicked, this, &MainWindow::savePdf);
     connect(m_printButton, &QPushButton::clicked, this, &MainWindow::doPrint);
     buttons->addStretch(1);
+    m_cancelButton = new QPushButton(tr("Cancel job"));
+    m_cancelButton->setToolTip(tr("Takes the job out of the queue — possible until its "
+                                  "data has gone to the printer."));
+    m_cancelButton->hide();
+    connect(m_cancelButton, &QPushButton::clicked, this, [this] { m_job->cancel(); });
+    buttons->addWidget(m_cancelButton);
     buttons->addWidget(m_pdfButton);
     buttons->addWidget(m_printButton);
     right->addLayout(buttons);
@@ -936,6 +942,7 @@ void MainWindow::setBusy(bool busy, const QString &message)
     m_printButton->setEnabled(!busy);
     m_pdfButton->setEnabled(!busy);
     m_progress->setVisible(busy);
+    m_cancelButton->setVisible(busy);
     m_printButton->setText(busy ? tr("Printing …")
                                 : m_batch.size() > 1 ? tr("Print %1 labels").arg(m_batch.size())
                                                      : tr("Print"));

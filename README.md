@@ -200,6 +200,11 @@ date and time, and the columns of whatever is loaded — and puts the chosen one
 the cursor. A field the data does not have is named in red under the preview as
 soon as it is typed.
 
+While a job is under way the status line says how far it is, and **Cancel job**
+takes it out of the queue. That works for as long as CUPS still holds the job — a
+printer that is switched off, a queue that is busy. Once the data is with the
+printer it cannot be called back, and the window says so.
+
 With a list or a table loaded, its rows appear below the preview. Only ticked rows
 are printed (**All** and **None** set every tick at once), a click on a row shows
 its label, and a double-click changes a cell — in the window only, the imported

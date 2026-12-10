@@ -7,6 +7,7 @@
 #include "Batch.h"
 #include "Config.h"
 #include "Engine.h"
+#include "Printer.h"
 #include "Sdp.h"
 #include "Snmp.h"
 #include "Status.h"
@@ -375,6 +376,83 @@ void testPrintWatch()
         check(!w.message().isEmpty(), "with a reason");
     }
     check(printWatchTimeoutMs(50.0) < printWatchTimeoutMs(2000.0), "long runs get more time");
+}
+
+
+// Cancelling: possible while CUPS holds the job, not once the printer has it.
+// The commands are played by a stand-in — no job reaches any queue from here.
+void testCancel()
+{
+    QStringList calls;
+    bool queued = true;
+    setCommandRunner([&](const QString &program, const QStringList &args, int *) {
+        calls << program;
+        if (program == QStringLiteral("lp"))
+            return QStringLiteral("request id is no-such-queue-41 (1 file(s))\n");
+        if (program == QStringLiteral("lpstat") && args.contains(QStringLiteral("-o")))
+            return queued ? QStringLiteral("no-such-queue-41 someone 1024\n") : QString();
+        if (program == QStringLiteral("cancel") && args.value(0) == QStringLiteral("no-such-queue-41"))
+            queued = false;
+        return QString();
+    });
+    Spec spec;
+    spec.text = QStringLiteral("x");
+    spec.autoSize = false;
+    spec.sizePt = 8;
+    const Layout layout = computeLayout(spec);
+
+    {
+        PrintJob job;
+        QStringList messages;
+        bool finished = false, ok = false;
+        QString last;
+        QObject::connect(&job, &PrintJob::progress, [&](const QString &m) { messages << m; });
+        QObject::connect(&job, &PrintJob::finished, [&](bool o, const QString &m) {
+            finished = true; ok = o; last = m;
+        });
+        job.start(spec, layout, QStringLiteral("no-such-queue"));
+        check(job.running() && calls.contains(QStringLiteral("lp")), "the job is handed over");
+        check(job.cancel(), "a job still in the queue can be cancelled");
+        check(calls.contains(QStringLiteral("cancel")) && !queued, "the queue is told to drop it");
+        check(finished && ok && last.contains(QStringLiteral("Cancelled")) && !job.running(),
+              "and the job ends as cancelled");
+        check(!job.cancel(), "a job that has ended cannot be cancelled again");
+    }
+    {
+        // The queue has let go: the data is with the printer.
+        queued = false;
+        calls.clear();
+        PrintJob job;
+        QStringList messages;
+        QObject::connect(&job, &PrintJob::progress, [&](const QString &m) { messages << m; });
+        job.start(spec, layout, QStringLiteral("no-such-queue"));
+        check(!job.cancel() && !calls.contains(QStringLiteral("cancel")),
+              "a job that has left the queue is not cancelled");
+        check(messages.value(messages.size() - 1).contains(QStringLiteral("Too late")),
+              "and the reason is given");
+        check(job.running(), "it runs its course instead");
+    }
+    {
+        // A queue that refuses: say so, keep following the job.
+        queued = true;
+        setCommandRunner([&](const QString &program, const QStringList &args, int *) {
+            if (program == QStringLiteral("lp"))
+                return QStringLiteral("request id is no-such-queue-42 (1 file(s))\n");
+            if (program == QStringLiteral("lpstat") && args.contains(QStringLiteral("-o")))
+                return QStringLiteral("no-such-queue-42 someone 1024\n");
+            if (program == QStringLiteral("cancel"))
+                return QStringLiteral("cancel: not permitted\n");
+            return QString();
+        });
+        PrintJob job;
+        QStringList messages;
+        QObject::connect(&job, &PrintJob::progress, [&](const QString &m) { messages << m; });
+        job.start(spec, layout, QStringLiteral("no-such-queue"));
+        check(!job.cancel() && job.running()
+                  && messages.value(messages.size() - 1).contains(QStringLiteral("not permitted")),
+              "a refusal by the queue is passed on and the job stays");
+    }
+    setCommandRunner({});
 }
 
 
@@ -800,6 +878,7 @@ int main(int argc, char *argv[])
     testArtwork();
     testStatusDecoding();
     testPrintWatch();
+    testCancel();
     testSnmp();
     testNetworkDevice();
     testWideHeadModels();

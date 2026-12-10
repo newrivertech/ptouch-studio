@@ -13,6 +13,7 @@
 // the test does next; any dialog the test did not ask for is closed again.
 #include "Batch.h"
 #include "MainWindow.h"
+#include "Printer.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -25,6 +26,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStatusBar>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -78,6 +80,7 @@ struct MainWindowTest {
     static void rowsTable(MainWindow &w);
     static void paste(MainWindow &w);
     static void fields(MainWindow &w);
+    static void cancel(MainWindow &w);
 };
 
 void MainWindowTest::listOfLabels(MainWindow &w)
@@ -269,6 +272,36 @@ void MainWindowTest::fields(MainWindow &w)
     w.clearData();
 }
 
+void MainWindowTest::cancel(MainWindow &w)
+{
+    // The print commands are played by a stand-in: nothing reaches a queue.
+    bool queued = true;
+    bool cancelled = false;
+    setCommandRunner([&](const QString &program, const QStringList &args, int *) {
+        if (program == QStringLiteral("lp"))
+            return QStringLiteral("request id is no-such-queue-7 (1 file(s))\n");
+        if (program == QStringLiteral("lpstat") && args.contains(QStringLiteral("-o")))
+            return queued ? QStringLiteral("no-such-queue-7 someone 1024\n") : QString();
+        if (program == QStringLiteral("cancel")) {
+            cancelled = true;
+            queued = false;
+        }
+        return QString();
+    });
+    w.clearData();
+    w.m_text->setPlainText(QStringLiteral("x"));
+    check(!w.m_cancelButton->isVisibleTo(&w), "no Cancel button while nothing prints");
+    w.m_job->start(w.m_batch.specs, w.m_batch.layouts, QStringLiteral("no-such-queue"));
+    check(w.m_cancelButton->isVisibleTo(&w) && !w.m_printButton->isEnabled(),
+          "a running job offers Cancel and holds Print back");
+    w.m_cancelButton->click();
+    check(cancelled && !w.m_job->running(), "Cancel takes the job out of the queue");
+    check(!w.m_cancelButton->isVisibleTo(&w) && w.m_printButton->isEnabled()
+              && w.statusBar()->currentMessage().contains(QStringLiteral("Cancelled")),
+          "and the window is ready again, saying what happened");
+    setCommandRunner({});
+}
+
 } // namespace ptouch
 
 int main(int argc, char *argv[])
@@ -304,6 +337,7 @@ int main(int argc, char *argv[])
     MainWindowTest::rowsTable(window);
     MainWindowTest::paste(window);
     MainWindowTest::fields(window);
+    MainWindowTest::cancel(window);
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;

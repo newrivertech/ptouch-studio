@@ -134,6 +134,7 @@ private:
     QComboBox *m_artworkSide = nullptr;
     QLabel *m_warning = nullptr;
     QPushButton *m_printButton = nullptr;
+    QPushButton *m_cancelButton = nullptr;
     QPushButton *m_pdfButton = nullptr;
     QProgressBar *m_progress = nullptr;
 
