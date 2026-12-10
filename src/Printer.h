@@ -93,12 +93,19 @@ struct QueueOptions {
 QueueOptions parseQueueOptions(const QString &lpoptionsOutput);
 QueueOptions queueOptions(const QString &printer);
 
-// Whether a resolution other than the standard one can be trusted on this model.
-// Not on the PT-P900 series: with printer-driver-ptouch 1.7.1 a 360x720 or
-// 360x180 dpi job comes out as blank tape of the right length (seen twice on a
-// PT-P950NW, 2026-12-10). For those resolutions the driver announces media type
-// 0x09 in the print information (ESC i z) instead of leaving the type open, and
-// the queue offers no way to stop it.
+// Three things the driver offers did not hold up on a PT-P950NW (2026-12-10) and
+// are kept out of reach unless PTOUCH_EXPERIMENTAL=1 is set:
+//
+//   chain printing   the job that followed a chained one lost its print — four
+//                    times out of four; why is not known
+//   cut every N      the printer's counter takes the leader for a label (four
+//                    labels cut every two came out as 1 / 2+3 / 4), and splitting
+//                    the run into chained jobs runs into the line above
+//   resolution       on the PT-P900 series: the only two prints at 360x720 dpi
+//                    came out blank, but both followed a chained job, so that
+//                    proves nothing either way. The driver does announce media
+//                    type 0x09 for the fine and draft resolutions (ESC i z).
+bool experimentalOptions();
 bool resolutionChoiceWorks(const QString &model);
 
 // A run cut after every N labels does not go out as one job. The printer's own

@@ -453,6 +453,7 @@ void testCancel()
               "a refusal by the queue is passed on and the job stays");
     }
     setCommandRunner({});
+    qunsetenv("PTOUCH_EXPERIMENTAL");
 }
 
 
@@ -476,6 +477,25 @@ const char *const P710Options =
 void testQueueOptions()
 {
     const QueueOptions big = parseQueueOptions(QString::fromLatin1(P950Options));
+
+    // Chain printing, cut every N and the PT-P900 resolutions misprinted on the
+    // device: without the switch they are out of reach.
+    qunsetenv("PTOUCH_EXPERIMENTAL");
+    {
+        Spec held;
+        held.model = QStringLiteral("PT-P950NW");
+        held.chain = true;
+        held.cutEvery = 2;
+        held.resolution = QStringLiteral("360x720dpi");
+        const QString a = lpArguments(held, PageSize{34, 100}, QStringLiteral("q"),
+                                      QStringLiteral("x.pdf"), 1, 5, big).join(QLatin1Char(' '));
+        check(big.maxCutEvery() == 0 && planJobParts(5, held, big).size() == 1,
+              "switched off: a run is not split");
+        check(a.contains(QStringLiteral("AutoEject=True")) && a.contains(QStringLiteral("CutLabel=0"))
+                  && !a.contains(QStringLiteral("Resolution")),
+              "switched off: no chain printing, no counter, no resolution reach lp");
+    }
+    qputenv("PTOUCH_EXPERIMENTAL", "1");
     check(big.has(QStringLiteral("HalfCut")) && big.defaults.value(QStringLiteral("HalfCut")) == QStringLiteral("True"),
           "queue options: half cut is found, a description with a colon-free bracket aside");
     check(big.resolutions() == QStringList({QStringLiteral("360dpi"), QStringLiteral("360x180dpi"),
@@ -570,11 +590,13 @@ void testQueueOptions()
     a = args(spec, 1, 2, big);
     check(a.contains(QStringLiteral("HalfCut=False")) && a.contains(QStringLiteral("AutoEject=False")),
           "lp: half cut off and chain printing on request");
-    check(!a.contains(QStringLiteral("Resolution")),
-          "lp: no resolution for a PT-P900 series printer, where it prints blank");
+    check(a.contains(QStringLiteral("Resolution=360x720dpi")),
+          "lp: high resolution on request, with the switch even on a PT-P900");
+    qunsetenv("PTOUCH_EXPERIMENTAL");
     spec.model = QStringLiteral("PT-9700PC");
     check(args(spec, 1, 2, big).contains(QStringLiteral("Resolution=360x720dpi")),
-          "lp: high resolution on request elsewhere");
+          "lp: and without it on other models");
+    qputenv("PTOUCH_EXPERIMENTAL", "1");
     spec.resolution = QStringLiteral("1200dpi");
     check(!args(spec, 1, 1, big).contains(QStringLiteral("Resolution")),
           "lp: a resolution the queue does not have is not sent");
@@ -626,6 +648,7 @@ void testQueueOptions()
               && lpCalls.value(0).contains(QStringLiteral("-n 1 ")),
           "split run: four copies cut every two are two jobs of two pages");
     setCommandRunner({});
+    qunsetenv("PTOUCH_EXPERIMENTAL");
 }
 
 

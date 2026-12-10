@@ -329,6 +329,23 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
     check(s.halfCut && !s.chain && s.resolution.isEmpty() && s.cutEvery == 0,
           "and the label goes out with the driver's defaults");
 
+    // What misprinted on the device is not offered: chain printing, a cut
+    // every N labels, and on a PT-P900 the choice of resolution.
+    qunsetenv("PTOUCH_EXPERIMENTAL");
+    w.applyQueueOptions(big);
+    check(w.m_printerGroup->isVisibleTo(&w) && w.m_halfCut->isVisibleTo(&w)
+              && !w.m_chain->isVisibleTo(&w) && w.m_cutEvery->count() == 2
+              && w.m_resolution->isVisibleTo(&w),
+          "by default: half cut and resolution, no chain printing, no cut every N");
+    w.m_config.model = QStringLiteral("PT-P950NW");
+    w.applyQueueOptions(big);
+    check(!w.m_resolution->isVisibleTo(&w) && w.collectSpec().resolution.isEmpty()
+              && w.m_halfCut->isVisibleTo(&w),
+          "by default: a PT-P950NW is offered no resolution, half cut stays");
+    w.m_config.model.clear();
+
+    // With the switch for trying things out, everything the queue lists.
+    qputenv("PTOUCH_EXPERIMENTAL", "1");
     w.applyQueueOptions(big);
     check(w.m_printerGroup->isVisibleTo(&w) && w.m_halfCut->isVisibleTo(&w)
               && w.m_chain->isVisibleTo(&w) && w.m_resolution->isVisibleTo(&w),
@@ -352,15 +369,6 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
         w.m_printerGroup->grab().save(shot);
     }
 
-    // Where another resolution prints blank, there is no choice to get wrong.
-    w.m_config.model = QStringLiteral("PT-P950NW");
-    w.applyQueueOptions(big);
-    check(!w.m_resolution->isVisibleTo(&w) && w.collectSpec().resolution.isEmpty()
-              && w.m_halfCut->isVisibleTo(&w),
-          "a PT-P950NW is offered no resolution, the rest stays");
-    w.m_config.model.clear();
-    w.applyQueueOptions(big);
-
     w.m_cut->setChecked(false);
     check(!w.m_chain->isEnabled() && !w.m_cutEvery->isEnabled() && !w.collectSpec().chain,
           "without cutting there is nothing to chain or to count");
@@ -378,6 +386,7 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
 
     w.m_chain->setChecked(false);
     w.m_halfCut->setChecked(true);
+    qunsetenv("PTOUCH_EXPERIMENTAL");
     w.applyQueueOptions(QueueOptions());
 }
 

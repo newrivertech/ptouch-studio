@@ -97,8 +97,7 @@ QString printExamples()
     return QStringLiteral(R"(
 Runs of labels:
   Several labels go out as one job, cut once at the end (--cut-each cuts after
-  every label, --cut-every N after every N). All labels of a run are as long as
-  the longest one.
+  every label). All labels of a run are as long as the longest one.
 
   A counter:
     ptouch-studio print --count 20 "Rack {n:03}"               Rack 001 … Rack 020
@@ -121,16 +120,17 @@ Placeholders in the text:
   {{  }}                  literal braces
 
 Cutting and resolution (what the printer's queue offers; lpoptions -l lists it):
-  --no-cut          no cut at all, not even at the end
-  --chain           cuts within the job, none at its end: the last label waits
-                    in the printer; the next job pushes it out and starts
-                    without the blank leader a job otherwise begins with
+  --no-cut          no cut at all, not even at the end: the label stays in the
+                    printer (feed-and-cut button). Like chain printing below,
+                    this may cost the next job its print on a PT-P950NW
   --no-half-cut     no half cut. With it (the default) the leader and the
                     labels of a strip are scored through the tape, not the
                     backing, and peel off; without it a strip has no marks
   --resolution high finer along the tape, for small text and codes; "draft"
-                    is the coarse one. Not on the PT-P900 series, where
-                    anything but standard prints blank with the current driver
+                    is the coarse one. Not offered on the PT-P900 series
+  --chain, --cut-every N
+                    switched off: they misprinted on a PT-P950NW. Only with
+                    PTOUCH_EXPERIMENTAL=1, for trying
 
 Try it first:
   --pdf FILE writes the label or the whole run to a PDF and prints nothing.
@@ -261,6 +261,15 @@ int cmdPrint(const QStringList &args)
     }
     spec.halfCut = !p.isSet(QStringLiteral("no-half-cut"));
     spec.chain = p.isSet(QStringLiteral("chain"));
+    if ((spec.chain || spec.cutEvery >= 2) && !experimentalOptions()) {
+        err() << QStringLiteral("%1 is switched off: on a PT-P950NW the job after a chained one "
+                                "lost its print, and the printer's own label counter cuts in "
+                                "the wrong places. PTOUCH_EXPERIMENTAL=1 lets it through for "
+                                "trying; --cut-each and one cut at the end work.")
+                     .arg(spec.chain ? QStringLiteral("--chain") : QStringLiteral("--cut-every"))
+              << Qt::endl;
+        return 2;
+    }
     spec.model = cfg.model;
 
     // What the printer cannot do is said before anything is sent, not left to
@@ -272,8 +281,10 @@ int cmdPrint(const QStringList &args)
             if (wantsResolution && !resolutionChoiceWorks(cfg.model)
                 && queue.resolution(p.value(QStringLiteral("resolution")))
                        != queue.defaults.value(QStringLiteral("Resolution"))) {
-                err() << QStringLiteral("On the %1 only the standard resolution prints: with "
-                                        "the current driver any other comes out as blank tape.")
+                err() << QStringLiteral("On the %1 only the standard resolution is offered: "
+                                        "the others are not verified there (two prints came "
+                                        "out blank, for a reason not yet pinned down). "
+                                        "PTOUCH_EXPERIMENTAL=1 lets it through for trying.")
                              .arg(cfg.model) << Qt::endl;
                 return 2;
             }

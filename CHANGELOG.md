@@ -24,11 +24,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - "List …" in the interface: type or paste the labels of a run, one per line.
 - "Insert field …" lists the counter, date, time and the columns of the loaded
   data and inserts the chosen one into the text.
-- The printer's own options, where its queue offers them: half cut on or off,
-  a cut after every N labels, chain printing by name and the print resolution
-  (`--no-half-cut`, `--cut-every N`, `--chain`, `--resolution`, and a "Printer"
-  group in the interface). They are said outright on every job instead of being
-  left to whatever the queue's defaults happen to be, and are saved in templates.
+- The printer's own options, where its queue offers them: half cut on or off
+  (`--no-half-cut`) and, on models other than the PT-P900 series, the print
+  resolution (`--resolution`), with a "Printer" group in the interface. They are
+  said outright on every job instead of being left to whatever the queue's
+  defaults happen to be, and are saved in templates. Chain printing and a cut
+  after every N labels exist behind `PTOUCH_EXPERIMENTAL=1` only: both misprinted
+  on a PT-P950NW.
 - "Cancel job" while a job is still in the queue, and a status line that says how
   long a job has been waiting or printing and how much tape a run takes.
 - "Paste" takes cells copied from a spreadsheet as the table of a run.

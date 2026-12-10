@@ -70,18 +70,19 @@ Mirror the label, for transparent tape read from behind.
 .B \-\-no\-cut
 Do not cut automatically, not even at the end of the job.
 .TP
-.B \-\-chain
-Chain printing: cuts within the job stay, but there is no feed and cut at its
-end. The last label waits in the printer until the next job or the feed button
-pushes it out, which saves the tape between print head and cutter.
-.TP
 .B \-\-no\-half\-cut
 No half cut (through the tape but not its backing), on printers that make one.
 .TP
 .BI \-\-resolution " value"
 \fBstandard\fR, \fBhigh\fR (finer along the tape, for small text and codes),
 \fBdraft\fR, or a value the queue lists. Only on printers with a choice;
-\fBlpoptions \-p\fR \fIqueue\fR \fB\-l\fR shows what a queue offers.
+\fBlpoptions \-p\fR \fIqueue\fR \fB\-l\fR shows what a queue offers. Not offered
+on the PT\-P900 series, where it is unverified.
+.TP
+.BR \-\-chain ", " \-\-cut\-every " " \fIN\fR
+Chain printing and a cut after every \fIN\fR labels. Switched off: both
+misprinted on a PT\-P950NW. \fBPTOUCH_EXPERIMENTAL=1\fR in the environment lets
+them through for trying.
 .TP
 .BI \-\-pdf " file"
 Write a PDF instead of printing.
@@ -111,11 +112,7 @@ refused.
 .TP
 .B \-\-cut\-each
 Cut after every label of a run instead of once at its end.
-.TP
-.BI \-\-cut\-every " N"
-Cut after every \fIN\fR labels of a run. The run goes out as chained jobs of
-\fIN\fR labels each, so only the first has a leader; needs a printer whose queue
-offers chain printing and a label counter.
+
 .SS Placeholders
 .TP
 .BR {n} ", " {n:03}

@@ -522,10 +522,9 @@ QWidget *MainWindow::buildControls()
                              "between the labels of a strip, so each peels off (\"crack and "
                              "peel\"). Without it a strip comes out with no marks at all."));
     m_chain = new QCheckBox(tr("Chain printing"));
-    m_chain->setToolTip(tr("No feed and cut when the job ends: the last label stays in the "
-                           "printer until the next job, or the feed button, pushes it out. "
-                           "That next job then starts without the blank leader a job "
-                           "otherwise begins with."));
+    m_chain->setToolTip(tr("Experimental. No feed and cut when the job ends: the last label "
+                           "stays in the printer until the next job, or the feed button, "
+                           "pushes it out. On a PT-P950NW that next job lost its print."));
     m_resolution = new QComboBox;
     m_resolution->setToolTip(tr("Finer along the tape helps small text and codes; "
                                 "draft prints faster."));
@@ -573,7 +572,7 @@ Spec MainWindow::collectSpec() const
     s.copies = m_copies->value();
     s.cutEvery = m_cutEvery->currentData().toInt();
     s.halfCut = m_halfCut->isChecked();
-    s.chain = m_chain->isChecked() && s.autocut;
+    s.chain = m_chain->isChecked() && s.autocut && experimentalOptions();
     s.resolution = m_resolution->currentData().toString();
     s.model = m_config.model;   // decides how much of the tape the head reaches
 
@@ -731,7 +730,8 @@ void MainWindow::applyQueueOptions(const QueueOptions &queue)
     m_resolution->setCurrentIndex(std::max(0, m_resolution->findData(resolution)));
 
     const bool halfCut = queue.has(QStringLiteral("HalfCut"));
-    const bool chain = queue.has(QStringLiteral("AutoEject"));
+    // Chain printing cost the following job its print on a PT-P950NW.
+    const bool chain = queue.has(QStringLiteral("AutoEject")) && experimentalOptions();
     const bool resolutions = m_resolution->count() > 1;
     m_halfCut->setVisible(halfCut);
     m_chain->setVisible(chain);

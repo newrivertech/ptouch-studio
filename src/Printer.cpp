@@ -101,6 +101,8 @@ int QueueOptions::maxCutLabel() const
 // And nothing without chain printing, which is what joins the parts.
 int QueueOptions::maxCutEvery() const
 {
+    if (!experimentalOptions())
+        return 0;
     return has(QStringLiteral("AutoEject")) ? std::max(0, maxCutLabel() - 1) : 0;
 }
 
@@ -123,9 +125,14 @@ QList<JobPart> planJobParts(int labels, const Spec &spec, const QueueOptions &qu
     return parts;
 }
 
+bool experimentalOptions()
+{
+    return qEnvironmentVariableIntValue("PTOUCH_EXPERIMENTAL") == 1;
+}
+
 bool resolutionChoiceWorks(const QString &model)
 {
-    return !model.startsWith(QStringLiteral("PT-P9"), Qt::CaseInsensitive);
+    return experimentalOptions() || !model.startsWith(QStringLiteral("PT-P9"), Qt::CaseInsensitive);
 }
 
 QString QueueOptions::resolution(const QString &wanted) const
@@ -200,7 +207,8 @@ QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &p
     const bool cutBetween = spec.autocut && (sheets == 1 || spec.cutEvery == 1 || split);
     // Chain printing asked for by name holds back the end of the whole run;
     // between the parts of a split run it is what joins them.
-    const bool eject = spec.autocut && !(split ? part->chain || spec.chain : spec.chain);
+    const bool chainAsked = spec.chain && experimentalOptions();
+    const bool eject = spec.autocut && !(split ? part->chain || chainAsked : chainAsked);
     const auto flag = [](bool on) { return on ? QStringLiteral("True") : QStringLiteral("False"); };
     // Mirroring is already baked into the PDF so the preview stays truthful.
     QStringList args = {
