@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QPdfWriter>
 #include <QSizeF>
+#include <QTextBoundaryFinder>
 #include <QTextLayout>
 
 #include <algorithm>
@@ -117,7 +118,28 @@ QStringList Spec::lines() const
     QStringList l = text.split(QLatin1Char('\n'));
     if (l.isEmpty())
         l << QString();
-    return l;
+    if (direction != Direction::Stacked)
+        return l;
+
+    // One letter per line — whole letters: an emoji or an accented character
+    // made of several code points stays together. A blank or a line break in the
+    // text becomes an empty line, the gap between two words.
+    QStringList letters;
+    for (int i = 0; i < l.size(); ++i) {
+        if (i > 0)
+            letters << QString();
+        const QString &line = l.at(i);
+        QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, line);
+        int from = 0;
+        while (finder.toNextBoundary() > 0) {
+            const QString letter = line.mid(from, finder.position() - from);
+            from = finder.position();
+            letters << (letter.trimmed().isEmpty() ? QString() : letter);
+        }
+    }
+    if (letters.isEmpty())
+        letters << QString();
+    return letters;
 }
 
 double Spec::tapePt() const
@@ -312,11 +334,13 @@ Layout computeLayout(const Spec &spec)
         for (int i = 0; i < 40; ++i) {
             const double mid = (lo + hi) / 2;
             const Measurement m = measure(spec, mid);
-            bool fits = m.inkHeight <= safeHeight;
+            // Turned across the tape, the block's width and height swap roles.
+            bool fits = (spec.across() ? m.textWidth : m.inkHeight) <= safeHeight;
             if (fits && !spec.autoLength) {
                 const double usable = std::max(1.0, spec.lengthMm * PtPerMm
                                                         - 2 * margin - artworkSpace);
-                fits = m.textWidth <= usable;   // … and the width too, at a fixed length
+                // … and the other way too, at a fixed length
+                fits = (spec.across() ? m.inkHeight : m.textWidth) <= usable;
             }
             if (fits)
                 lo = mid;
@@ -327,20 +351,24 @@ Layout computeLayout(const Spec &spec)
     }
 
     const Measurement m = measure(spec, size);
-    if (m.inkHeight > safeHeight + 0.5) {
-        layout.warnings << QCoreApplication::translate("Label", "Text is %1 mm tall, only %2 mm are printable")
-                               .arg(m.inkHeight / PtPerMm, 0, 'f', 1)
+    const double crossing = spec.across() ? m.textWidth : m.inkHeight;   // across the tape
+    const double running = spec.across() ? m.inkHeight : m.textWidth;    // along it
+    if (crossing > safeHeight + 0.5) {
+        layout.warnings << (spec.across()
+                                ? QCoreApplication::translate("Label", "Text is %1 mm wide, only %2 mm are printable")
+                                : QCoreApplication::translate("Label", "Text is %1 mm tall, only %2 mm are printable"))
+                               .arg(crossing / PtPerMm, 0, 'f', 1)
                                .arg(safeHeight / PtPerMm, 0, 'f', 1);
     }
 
     const double length = spec.autoLength
-                              ? std::max(m.textWidth + 2 * margin + artworkSpace, 8 * PtPerMm)
+                              ? std::max(running + 2 * margin + artworkSpace, 8 * PtPerMm)
                               : spec.lengthMm * PtPerMm;
 
-    if (m.textWidth > length - 2 * margin - artworkSpace + 0.5) {
+    if (running > length - 2 * margin - artworkSpace + 0.5) {
         layout.overflow = true;
         layout.warnings << QCoreApplication::translate("Label", "Text needs %1 mm of length")
-                               .arg((m.textWidth + 2 * margin + artworkSpace) / PtPerMm,
+                               .arg((running + 2 * margin + artworkSpace) / PtPerMm,
                                     0, 'f', 0);
     }
 
@@ -354,6 +382,7 @@ Layout computeLayout(const Spec &spec)
     layout.inkHeight = m.inkHeight;
     layout.firstBaseline = safeTop + (safeHeight - m.inkHeight) / 2 - m.inkTop;
     layout.textWidth = m.textWidth;
+    layout.blockLength = running;
     layout.lineWidths = m.widths;
     return layout;
 }
@@ -403,6 +432,34 @@ void render(QPainter &painter, const Spec &spec, const Layout &layout)
         painter.restore();
     }
 
+    const QStringList lines = spec.lines();
+    if (spec.across()) {
+        // The block as it would stand upright — u in reading direction, v down
+        // the lines, first baseline at v = 0 — turned a quarter turn against the
+        // clock: u points across the tape towards its upper edge, v along the
+        // tape. So the top of the text faces the start of the label.
+        const Measurement m = measure(spec, layout.sizePt);
+        const double blockLeft = textLeft + (textRight - textLeft - m.inkHeight) / 2;
+        const double blockBottom = safeTop + (spec.printablePt() + m.textWidth) / 2;
+        painter.save();
+        painter.translate(blockLeft - m.inkTop, blockBottom);
+        painter.rotate(-90);
+        painter.scale(1.0 / UnitsPerPt, 1.0 / UnitsPerPt);
+        painter.setFont(layout.font);
+        for (int i = 0; i < lines.size(); ++i) {
+            const double w = i < m.widths.size() ? m.widths.at(i) : 0.0;
+            double u;
+            switch (spec.align) {
+            case Align::Left:  u = 0; break;
+            case Align::Right: u = m.textWidth - w; break;
+            default:           u = (m.textWidth - w) / 2; break;
+            }
+            painter.drawText(QPointF(u * UnitsPerPt, i * m.lineHeight * UnitsPerPt), lines.at(i));
+        }
+        painter.restore();
+        return;
+    }
+
     // The font is defined in units, so the coordinate system is scaled down for
     // the text output to keep one unit at 1/10 pt.
     painter.save();
@@ -410,7 +467,6 @@ void render(QPainter &painter, const Spec &spec, const Layout &layout)
     painter.setFont(layout.font);
 
     double y = layout.firstBaseline;
-    const QStringList lines = spec.lines();
     for (int i = 0; i < lines.size(); ++i) {
         const double w = i < layout.lineWidths.size() ? layout.lineWidths.at(i) : 0.0;
         double x;

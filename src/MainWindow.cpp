@@ -370,6 +370,17 @@ QWidget *MainWindow::buildControls()
     connect(m_align, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
     form->addRow(tr("Alignment"), m_align);
 
+    m_direction = new QComboBox;
+    m_direction->addItem(tr("along the tape"), int(Direction::Along));
+    m_direction->addItem(tr("across the tape"), int(Direction::Across));
+    m_direction->addItem(tr("stacked letters"), int(Direction::Stacked));
+    m_direction->setToolTip(tr("Across: the text turned a quarter turn and sized to span the "
+                               "tape — a word makes a short label, for spines, cable ends and "
+                               "wide tape. Stacked: the letters upright, one below the other "
+                               "along the tape."));
+    connect(m_direction, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
+    form->addRow(tr("Direction"), m_direction);
+
     m_lineSpacing = new QDoubleSpinBox;
     m_lineSpacing->setRange(0.6, 3.0);
     m_lineSpacing->setSingleStep(0.05);
@@ -562,6 +573,7 @@ Spec MainWindow::collectSpec() const
     s.autoSize = m_autoSize->isChecked();
     s.sizePt = m_size->value();
     s.align = Align(m_align->currentData().toInt());
+    s.direction = Direction(m_direction->currentData().toInt());
     s.autoLength = m_autoLength->isChecked();
     s.lengthMm = m_length->value();
     s.marginMm = m_margin->value();
@@ -1221,6 +1233,7 @@ void MainWindow::saveTemplate()
     settings.setValue(QStringLiteral("autoSize"), s.autoSize);
     settings.setValue(QStringLiteral("sizePt"), s.sizePt);
     settings.setValue(QStringLiteral("align"), int(s.align));
+    settings.setValue(QStringLiteral("direction"), int(s.direction));
     settings.setValue(QStringLiteral("autoLength"), s.autoLength);
     settings.setValue(QStringLiteral("lengthMm"), s.lengthMm);
     settings.setValue(QStringLiteral("marginMm"), s.marginMm);
@@ -1257,6 +1270,8 @@ void MainWindow::loadTemplate()
     s.autoSize = settings.value(QStringLiteral("autoSize"), s.autoSize).toBool();
     s.sizePt = settings.value(QStringLiteral("sizePt"), s.sizePt).toDouble();
     s.align = Align(settings.value(QStringLiteral("align"), int(s.align)).toInt());
+    s.direction = Direction(std::clamp(
+        settings.value(QStringLiteral("direction"), int(s.direction)).toInt(), 0, 2));
     s.autoLength = settings.value(QStringLiteral("autoLength"), s.autoLength).toBool();
     s.lengthMm = settings.value(QStringLiteral("lengthMm"), s.lengthMm).toDouble();
     s.marginMm = settings.value(QStringLiteral("marginMm"), s.marginMm).toDouble();
@@ -1310,6 +1325,7 @@ void MainWindow::applySpec(const Spec &spec)
     m_autoSize->setChecked(spec.autoSize);
     m_size->setValue(spec.sizePt);
     m_align->setCurrentIndex(m_align->findData(int(spec.align)));
+    m_direction->setCurrentIndex(std::max(0, m_direction->findData(int(spec.direction))));
     m_autoLength->setChecked(spec.autoLength);
     m_length->setValue(spec.lengthMm);
     m_margin->setValue(spec.marginMm);
@@ -1456,6 +1472,7 @@ void MainWindow::storeSettings() const
     s.setValue(QStringLiteral("autoSize"), m_autoSize->isChecked());
     s.setValue(QStringLiteral("size"), m_size->value());
     s.setValue(QStringLiteral("align"), m_align->currentIndex());
+    s.setValue(QStringLiteral("direction"), m_direction->currentIndex());
     s.setValue(QStringLiteral("autoLength"), m_autoLength->isChecked());
     s.setValue(QStringLiteral("length"), m_length->value());
     s.setValue(QStringLiteral("margin"), m_margin->value());
@@ -1480,6 +1497,7 @@ void MainWindow::restoreSettings()
     m_autoSize->setChecked(s.value(QStringLiteral("autoSize"), true).toBool());
     m_size->setValue(s.value(QStringLiteral("size"), 20.0).toDouble());
     m_align->setCurrentIndex(s.value(QStringLiteral("align"), 1).toInt());
+    m_direction->setCurrentIndex(std::clamp(s.value(QStringLiteral("direction"), 0).toInt(), 0, 2));
     m_autoLength->setChecked(s.value(QStringLiteral("autoLength"), true).toBool());
     m_length->setValue(s.value(QStringLiteral("length"), 50.0).toDouble());
     m_margin->setValue(s.value(QStringLiteral("margin"), 3.0).toDouble());

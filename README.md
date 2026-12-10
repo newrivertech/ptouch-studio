@@ -200,6 +200,15 @@ date and time, and the columns of whatever is loaded — and puts the chosen one
 the cursor. A field the data does not have is named in red under the preview as
 soon as it is typed.
 
+**Text direction.** *Direction* in the text group turns the text: **across the
+tape** gives the whole block a quarter turn, so its lines run from edge to edge —
+sized to span the tape, a word then makes a label only a line or two long, which
+suits binder spines, cable ends and wide tape. **Stacked letters** sets the
+letters upright one below the other along the tape; a blank leaves a gap. With
+automatic size the widest letter fills the tape, which makes long labels on wide
+tape — set a size to keep them short. On the command line: `--vertical` and
+`--stacked`.
+
 **Cutting.** Under **Run of labels**, *Cut* decides where a run is severed: once
 at its end, or after every label (`--cut-each`). The **Printer** group appears
 when the queue offers more: *Half cut* scores the tape but not its backing

@@ -84,6 +84,7 @@ struct MainWindowTest {
     static void fields(MainWindow &w);
     static void cancel(MainWindow &w);
     static void printerOptions(MainWindow &w, const QString &shot);
+    static void direction(MainWindow &w, const QString &shot);
 };
 
 void MainWindowTest::listOfLabels(MainWindow &w)
@@ -390,6 +391,33 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
     w.applyQueueOptions(QueueOptions());
 }
 
+void MainWindowTest::direction(MainWindow &w, const QString &shot)
+{
+    w.clearData();
+    w.m_text->setPlainText(QStringLiteral("Storage"));
+    w.m_direction->setCurrentIndex(w.m_direction->findData(int(Direction::Along)));
+    const double alongLength = w.m_layout.lengthPt;
+
+    w.m_direction->setCurrentIndex(w.m_direction->findData(int(Direction::Across)));
+    check(w.m_spec.direction == Direction::Across && w.m_layout.lengthPt < alongLength / 2
+              && w.m_batch.specs.value(0).direction == Direction::Across,
+          "Direction: across the tape makes the short label, in the preview and the run");
+    if (!shot.isEmpty()) {
+        QApplication::processEvents();
+        w.grab().save(shot);
+    }
+
+    w.m_direction->setCurrentIndex(w.m_direction->findData(int(Direction::Stacked)));
+    check(w.m_spec.lines().size() == 7 && w.m_layout.lengthPt > alongLength / 2,
+          "Direction: stacked puts each letter on its own line");
+
+    // Saved with a template and brought back by it.
+    w.applySpec(w.collectSpec());
+    check(w.m_direction->currentData().toInt() == int(Direction::Stacked),
+          "Direction: survives being applied from a template");
+    w.m_direction->setCurrentIndex(0);
+}
+
 } // namespace ptouch
 
 int main(int argc, char *argv[])
@@ -427,6 +455,7 @@ int main(int argc, char *argv[])
     MainWindowTest::fields(window);
     MainWindowTest::cancel(window);
     MainWindowTest::printerOptions(window, argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString());
+    MainWindowTest::direction(window, argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString());
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;

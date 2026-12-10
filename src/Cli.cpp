@@ -119,6 +119,12 @@ Placeholders in the text:
   {column}                that column of the --data table, in any case
   {{  }}                  literal braces
 
+Text direction:
+  --vertical        the text turned a quarter turn, its lines across the tape.
+                    Sized to span the tape, so a word makes a short label:
+                    binder spines, cable ends, wide tape. Top towards the start
+  --stacked         the letters upright, one below the other along the tape
+
 Cutting and resolution (what the printer's queue offers; lpoptions -l lists it):
   --no-cut          no cut at all, not even at the end: the label stays in the
                     printer (feed-and-cut button). Like chain printing below,
@@ -170,6 +176,11 @@ int cmdPrint(const QStringList &args)
     p.addOption({QStringLiteral("frame"), QStringLiteral("draw a frame around the label")});
     p.addOption({QStringLiteral("mirror"),
                  QStringLiteral("mirrored (tape read from behind)")});
+    p.addOption({QStringLiteral("vertical"),
+                 QStringLiteral("turn the text a quarter turn, so its lines run across the "
+                                "tape: a short label on wide tape")});
+    p.addOption({QStringLiteral("stacked"),
+                 QStringLiteral("letters upright one below the other along the tape")});
     p.addOption({QStringLiteral("no-cut"), QStringLiteral("do not cut automatically")});
     p.addOption({QStringLiteral("image"), QStringLiteral("picture to place beside the text"),
                  QStringLiteral("file")});
@@ -245,6 +256,14 @@ int cmdPrint(const QStringList &args)
     spec.bold = !p.isSet(QStringLiteral("plain"));
     spec.italic = p.isSet(QStringLiteral("italic"));
     spec.align = alignFromString(p.value(QStringLiteral("align")));
+    if (p.isSet(QStringLiteral("vertical")) && p.isSet(QStringLiteral("stacked"))) {
+        err() << QStringLiteral("--vertical and --stacked do not go together.") << Qt::endl;
+        return 2;
+    }
+    if (p.isSet(QStringLiteral("vertical")))
+        spec.direction = Direction::Across;
+    if (p.isSet(QStringLiteral("stacked")))
+        spec.direction = Direction::Stacked;
     spec.marginMm = p.value(QStringLiteral("margin")).toDouble();
     spec.copies = std::max(1, p.value(QStringLiteral("copies")).toInt());
     spec.frame = p.isSet(QStringLiteral("frame"));

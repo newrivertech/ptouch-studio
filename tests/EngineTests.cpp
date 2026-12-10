@@ -261,6 +261,125 @@ void testGlyphDetection()
     check(image.format() == QImage::Format_Grayscale8, "image is greyscale for the tape");
 }
 
+// Where the ink of a rendered label lies, in millimetres from its start and
+// from the upper tape edge.
+struct InkBox {
+    double left = 0, right = 0, top = 0, bottom = 0;
+    int firstColumn = 0, lastColumn = 0;   // dark pixels in the outermost columns
+    bool any = false;
+    double along() const { return right - left; }
+    double across() const { return bottom - top; }
+};
+
+InkBox inkBox(const Spec &spec, const Layout &layout)
+{
+    const int dpi = 360;
+    const QImage image = renderToImage(spec, layout, dpi);
+    int x0 = image.width(), x1 = -1, y0 = image.height(), y1 = -1;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+            if (qGray(image.pixel(x, y)) < 128) {
+                x0 = std::min(x0, x); x1 = std::max(x1, x);
+                y0 = std::min(y0, y); y1 = std::max(y1, y);
+            }
+    InkBox box;
+    if (x1 < 0)
+        return box;
+    box.any = true;
+    const double mm = 25.4 / dpi;
+    box.left = x0 * mm; box.right = (x1 + 1) * mm;
+    box.top = y0 * mm; box.bottom = (y1 + 1) * mm;
+    for (int y = 0; y < image.height(); ++y) {
+        box.firstColumn += qGray(image.pixel(x0 + 1, y)) < 128;
+        box.lastColumn += qGray(image.pixel(x1 - 1, y)) < 128;
+    }
+    return box;
+}
+
+void testDirection()
+{
+    Spec along;
+    along.model = QStringLiteral("PT-P950NW");
+    along.tapeMm = 24.0;
+    along.text = QStringLiteral("Storage");
+    Spec across = along;
+    across.direction = Direction::Across;
+    const double printableMm = along.printablePt() / PtPerMm;
+    const double tapeMm = along.pagePt() / PtPerMm;
+
+    const Layout la = computeLayout(along);
+    const Layout lc = computeLayout(across);
+    check(lc.lengthPt < la.lengthPt / 2, "across: a word turned across the tape makes a short label");
+    check(lc.textWidth <= across.printablePt() + 0.5 && lc.textWidth > across.printablePt() * 0.9,
+          "across: sized so the word spans the printable width");
+    check(lc.warnings.isEmpty() && !lc.overflow, "across: without complaint");
+
+    const InkBox a = inkBox(along, la);
+    const InkBox c = inkBox(across, lc);
+    check(a.any && a.along() > 3 * a.across(), "along: the word runs along the tape");
+    check(c.any && c.across() > 3 * c.along(), "across: the word runs across it");
+    checkNear(c.across(), printableMm, printableMm * 0.12, "across: from edge to edge of what the head reaches (mm)");
+    check(c.top >= (tapeMm - printableMm) / 2 - 0.3 && c.bottom <= (tapeMm + printableMm) / 2 + 0.3,
+          "across: and not beyond it");
+    checkNear(c.left, across.marginMm, 0.6, "across: the margin in front as configured (mm)");
+    checkNear(lc.lengthPt / PtPerMm - c.right, across.marginMm, 0.6, "across: and behind (mm)");
+
+    // Which way up: a T has its bar at the top, and the top faces the label's start.
+    Spec t = across;
+    t.text = QStringLiteral("T");
+    const InkBox tb = inkBox(t, computeLayout(t));
+    check(tb.any && tb.firstColumn > 3 * std::max(1, tb.lastColumn),
+          "across: the top of the text faces the start of the label");
+
+    // Two lines: the first comes first on the tape, and the label grows by a line.
+    Spec two = across;
+    two.autoSize = false;
+    two.sizePt = 12;
+    two.text = QStringLiteral("Top\nBelow");
+    Spec one = two;
+    one.text = QStringLiteral("Below");
+    checkNear((computeLayout(two).lengthPt - computeLayout(one).lengthPt),
+              computeLayout(two).lineHeight, 1.5, "across: a second line adds one line of length (pt)");
+
+    // A fixed length limits the lines, not the word.
+    Spec fixed = across;
+    fixed.autoLength = false;
+    fixed.lengthMm = 12;
+    fixed.text = QStringLiteral("A\nB\nC\nD\nE\nF");
+    const Layout lf = computeLayout(fixed);
+    check(!lf.overflow && lf.blockLength <= (12 - 2 * fixed.marginMm) * PtPerMm + 0.5,
+          "across: at a fixed length the size shrinks until the lines fit");
+
+    // Stacked: every letter on a line of its own.
+    Spec stacked = along;
+    stacked.direction = Direction::Stacked;
+    stacked.text = QStringLiteral("AB C\nÄ🔧");
+    check(stacked.lines() == QStringList({QStringLiteral("A"), QStringLiteral("B"), QString(),
+                                          QStringLiteral("C"), QString(), QStringLiteral("Ä"),
+                                          QStringLiteral("🔧")}),
+          "stacked: one letter per line, a blank or a line break leaves a gap, an emoji stays whole");
+    stacked.text = QStringLiteral("FUSE");
+    const Layout ls = computeLayout(stacked);
+    const InkBox s = inkBox(stacked, ls);
+    check(s.any && s.along() > 2 * s.across() * 0.9 && ls.warnings.isEmpty(),
+          "stacked: four letters make a label longer than the tape is wide");
+    // The widest letter's advance fills the width; its ink is a little narrower.
+    check(s.across() > printableMm * 0.7 && s.across() <= printableMm + 0.3,
+          "stacked: the widest letter fills the printable width");
+    Spec narrow = stacked;
+    narrow.text = QStringLiteral("I");
+    Spec wide = stacked;
+    wide.text = QStringLiteral("W");
+    check(computeLayout(narrow).sizePt > computeLayout(wide).sizePt,
+          "stacked: a narrow letter alone may be larger than a wide one");
+
+    // The PDF page follows the label either way.
+    QTemporaryDir dir;
+    const PageSize page = writePdf(dir.path() + QStringLiteral("/v.pdf"), across, lc);
+    check(page.widthPt == int(qRound(across.pagePt())) && page.heightPt == int(qRound(lc.lengthPt)),
+          "across: the PDF page is the tape wide and the short label long");
+}
+
 void testArtwork()
 {
     // A barcode has to be sized by module width, not by available space: below
@@ -1071,6 +1190,7 @@ int main(int argc, char *argv[])
     testOverflowDetected();
     testPdfGeometry(dir.path());
     testGlyphDetection();
+    testDirection();
     testArtwork();
     testStatusDecoding();
     testPrintWatch();

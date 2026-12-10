@@ -67,6 +67,15 @@ int cutterFeedMm(const QString &model);
 
 enum class Align { Left, Center, Right };
 
+// Which way the text runs.
+//   Along    the usual: lines run along the tape
+//   Across   the whole block turned a quarter turn, so the lines run across the
+//            tape — a short label on wide tape, a binder spine, a cable end.
+//            Its top points to the start of the label.
+//   Stacked  the letters upright one below the other when the tape hangs down:
+//            Across with every letter on a line of its own
+enum class Direction { Along, Across, Stacked };
+
 struct Spec {
     QString text = QStringLiteral("Example");
     double tapeMm = 12.0;
@@ -105,7 +114,8 @@ struct Spec {
     CodeType codeType = CodeType::None;
     QString codeData;
     Side artworkSide = Side::Left;
-    bool rotated = false;   // text and artwork turned 90°, for wide tape
+    Direction direction = Direction::Along;
+    bool across() const { return direction != Direction::Along; }
 
     QStringList lines() const;
     double tapePt() const;        // physical tape width
@@ -129,7 +139,8 @@ struct Layout {
     double lineHeight = 0;
     double inkHeight = 0;      // height of the actual glyphs, not of the font metrics
     double firstBaseline = 0;  // tape edge -> baseline of the first line
-    double textWidth = 0;
+    double textWidth = 0;      // longest line, in reading direction
+    double blockLength = 0;    // what the text takes of the tape's length
     QList<double> lineWidths;
     bool overflow = false;
     QStringList warnings;

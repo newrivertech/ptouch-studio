@@ -24,6 +24,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - "List …" in the interface: type or paste the labels of a run, one per line.
 - "Insert field …" lists the counter, date, time and the columns of the loaded
   data and inserts the chosen one into the text.
+- Text direction: across the tape (the text turned a quarter turn, for short
+  labels on wide tape) and stacked letters — "Direction" in the interface,
+  `--vertical` and `--stacked` on the command line, saved in templates.
 - The printer's own options, where its queue offers them: half cut on or off
   (`--no-half-cut`) and, on models other than the PT-P900 series, the print
   resolution (`--resolution`), with a "Printer" group in the interface. They are
