@@ -1,0 +1,220 @@
+// Tests of the main window, run without a display:
+//
+//   QT_QPA_PLATFORM=offscreen ./ptouch-gui-tests
+//
+// The window is the real one. It is driven from inside — MainWindow names
+// MainWindowTest a friend — because what matters is what a click leads to: the
+// run that Print would send, the label on show, the state of the controls.
+//
+// Two things the application does on its own have to be kept out of the way.
+// It reads and writes its settings, so everything is pointed at a temporary
+// directory before it starts. And without a configured printer it opens the
+// setup wizard shortly after start, a modal dialog that would swallow whatever
+// the test does next; any dialog the test did not ask for is closed again.
+#include "Batch.h"
+#include "MainWindow.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QDialog>
+#include <QEventLoop>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTimer>
+
+#include <cstdio>
+
+namespace ptouch {
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const QString &what)
+{
+    std::printf("%s  %s\n", condition ? "ok  " : "FAIL", qPrintable(what));
+    if (!condition)
+        ++failures;
+}
+
+const QString ListDialogTitle = QStringLiteral("List of labels");
+QString expectedDialog;   // title of the dialog the test is about to open
+
+// Fills in the dialog the next call opens, and accepts it. The dialog runs its
+// own event loop, so this has to be arranged before the call that opens it.
+void answerListDialog(const QString &text)
+{
+    expectedDialog = ListDialogTitle;
+    QTimer::singleShot(100, qApp, [text] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog || dialog->windowTitle() != ListDialogTitle) {
+            answerListDialog(text);   // something else is in front; try again
+            return;
+        }
+        dialog->findChild<QPlainTextEdit *>()->setPlainText(text);
+        expectedDialog.clear();
+        dialog->accept();
+    });
+}
+
+void spin(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+} // namespace
+
+struct MainWindowTest {
+    static void listOfLabels(MainWindow &w);
+    static void rowsTable(MainWindow &w);
+};
+
+void MainWindowTest::listOfLabels(MainWindow &w)
+{
+    w.m_text->setPlainText(QStringLiteral("Shelf"));
+    check(w.m_batch.size() == 1, "one label to begin with");
+
+    answerListDialog(QStringLiteral("Kitchen\nGarage | north wall\n# no\n\nAttic"));
+    w.editList();
+    check(w.m_batch.size() == 3 && w.m_batch.errors.isEmpty(), "three entries make three labels");
+    check(w.m_text->toPlainText() == QStringLiteral("{label}"), "the text becomes the list's field");
+    check(w.m_batch.specs.value(1).text == QStringLiteral("Garage\nnorth wall"),
+          "| starts a new line on the label");
+    check(w.m_dataInfo->text().contains(QStringLiteral("3 labels")), "the data line counts them");
+    check(w.m_printButton->text().contains(QLatin1Char('3')), "and so does the Print button");
+    check(!w.m_runCount->isEnabled() && w.m_dataClear->isVisibleTo(&w),
+          "the count is off and Remove is offered");
+
+    w.m_text->setPlainText(QStringLiteral("Room {label}"));
+    answerListDialog(QStringLiteral("A\nB"));
+    w.editList();
+    check(w.m_text->toPlainText() == QStringLiteral("Room {label}")
+              && w.m_batch.specs.value(1).text == QStringLiteral("Room B"),
+          "text that already uses the field is kept");
+    check(w.m_listText == QStringLiteral("A\nB"), "the list is kept for editing again");
+
+    w.m_text->setPlainText(QStringLiteral("{label}"));
+    w.clearData();
+    check(w.m_batch.size() == 1 && w.m_data.rows.isEmpty()
+              && w.m_text->toPlainText() == QStringLiteral("Shelf"),
+          "Remove restores the text the list replaced");
+
+    answerListDialog(QStringLiteral("X\nY"));
+    w.editList();
+    answerListDialog(QString());
+    w.editList();
+    check(w.m_data.rows.isEmpty() && w.m_listText.isEmpty() && w.m_batch.size() == 1
+              && w.m_text->toPlainText() == QStringLiteral("Shelf"),
+          "emptying the list takes it away");
+}
+
+void MainWindowTest::rowsTable(MainWindow &w)
+{
+    w.m_text->setPlainText(QStringLiteral("{name}\n{id}"));
+    w.useData(parseData("name,id,note\nSwitch A,NR-7,\"two\nlines\"\nRouter,NR-8,x\nAP,NR-9,y\n"),
+              QStringLiteral("assets.csv"));
+    QTableWidget *t = w.m_table;
+    check(w.m_rowsPanel->isVisibleTo(&w) && t->rowCount() == 3 && t->columnCount() == 4,
+          "the table shows the rows, a tick column and the fields");
+    check(t->horizontalHeaderItem(1)->text() == QStringLiteral("name")
+              && t->item(1, 1)->text() == QStringLiteral("Router"),
+          "cells carry the data");
+    check(!(t->item(0, 3)->flags() & Qt::ItemIsEditable)
+              && (t->item(1, 3)->flags() & Qt::ItemIsEditable),
+          "a cell with a line break is read-only, the others can be edited");
+    check(w.m_batch.size() == 3, "every row is printed to begin with");
+
+    t->item(1, 0)->setCheckState(Qt::Unchecked);
+    check(w.m_batch.size() == 2 && w.m_batch.specs.value(1).text == QStringLiteral("AP\nNR-9"),
+          "an unticked row is left out");
+    check(w.m_rowsInfo->text().startsWith(QStringLiteral("2 of 3"))
+              && w.m_dataInfo->text().contains(QStringLiteral("2 labels"))
+              && w.m_printButton->text().contains(QLatin1Char('2')),
+          "the counts follow the ticks");
+
+    t->item(2, 1)->setText(QStringLiteral("Access point"));
+    check(w.m_batch.specs.value(1).text == QStringLiteral("Access point\nNR-9"),
+          "an edited cell reaches the label");
+    check(w.m_previewIndex->value() == 2 && w.m_spec.text.startsWith(QStringLiteral("Access point")),
+          "and its row is the one on show");
+
+    t->setCurrentCell(0, 1);
+    check(w.m_previewIndex->value() == 1 && w.m_spec.text.startsWith(QStringLiteral("Switch A")),
+          "clicking a row shows its label");
+    t->setCurrentCell(1, 1);
+    check(w.m_previewIndex->value() == 1, "clicking an unticked row changes nothing");
+    w.m_copies->setValue(2);
+    t->setCurrentCell(2, 1);
+    check(w.m_batch.size() == 4 && w.m_previewIndex->value() == 3,
+          "with copies a row leads to its first copy");
+    w.m_copies->setValue(1);
+
+    w.tickAllRows(false);
+    check(w.m_batch.size() == 0 && !w.m_batch.errors.isEmpty()
+              && t->item(0, 0)->checkState() == Qt::Unchecked
+              && !w.m_warning->text().isEmpty(),
+          "None: nothing to print, and the window says so");
+    w.tickAllRows(true);
+    check(w.m_batch.size() == 3 && w.m_batch.errors.isEmpty()
+              && t->item(1, 0)->checkState() == Qt::Checked,
+          "All: every row again");
+
+    answerListDialog(QStringLiteral("One\nTwo | below"));
+    w.editList();
+    check(t->rowCount() == 2 && t->columnCount() == 2
+              && t->item(1, 1)->text() == QStringLiteral("Two | below"),
+          "a list shows in the table, its line break as |");
+    t->item(0, 1)->setText(QStringLiteral("Uno | sotto"));
+    check(w.m_batch.specs.value(0).text == QStringLiteral("Uno\nsotto"),
+          "a | typed into a list cell is a line break");
+    check(w.m_listText == QStringLiteral("Uno | sotto\nTwo | below"),
+          "and the list text follows the table");
+    w.clearData();
+    check(!w.m_rowsPanel->isVisibleTo(&w) && t->rowCount() == 0 && w.m_batch.size() == 1,
+          "Remove hides the table");
+}
+
+} // namespace ptouch
+
+int main(int argc, char *argv[])
+{
+    using namespace ptouch;
+    setvbuf(stdout, nullptr, _IONBF, 0);
+
+    // Settings, configuration and the session log of whoever runs the tests
+    // stay untouched.
+    QTemporaryDir home;
+    for (const char *var : {"XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"})
+        qputenv(var, home.path().toLocal8Bit());
+
+    QApplication app(argc, argv);
+    QApplication::setOrganizationName(QStringLiteral("ptouch-studio-tests"));
+    QApplication::setApplicationName(QStringLiteral("gui-tests"));
+
+    // Whatever the application opens by itself — the setup wizard, a question
+    // about the tape — is closed, so it cannot stand in front of the test.
+    QTimer bouncer;
+    QObject::connect(&bouncer, &QTimer::timeout, &app, [] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (dialog && (expectedDialog.isEmpty() || dialog->windowTitle() != expectedDialog))
+            dialog->reject();
+    });
+    bouncer.start(50);
+
+    MainWindow window;
+    window.show();
+    spin(1500);   // the start-up check and what it opens
+
+    MainWindowTest::listOfLabels(window);
+    MainWindowTest::rowsTable(window);
+
+    std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
+    return failures == 0 ? 0 : 1;
+}

@@ -96,6 +96,16 @@ if(BUILD_TESTING)
     target_link_libraries(ptouch-tests PRIVATE ptouch-core Qt6::Gui)
     add_test(NAME engine COMMAND ptouch-tests)
     set_tests_properties(engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # The main window itself, driven without a display.
+    add_executable(ptouch-gui-tests
+        tests/GuiTests.cpp
+        src/MainWindow.cpp
+        src/PreviewWidget.cpp
+        src/SetupDialog.cpp)
+    target_link_libraries(ptouch-gui-tests PRIVATE ptouch-core Qt6::Widgets)
+    add_test(NAME gui COMMAND ptouch-gui-tests)
+    set_tests_properties(gui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
 endif()
 
 # ---------------------------------------------------------------- installation

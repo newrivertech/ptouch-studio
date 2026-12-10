@@ -31,6 +31,7 @@ class PreviewWidget;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
+    friend struct MainWindowTest;   // tests/GuiTests.cpp drives the window from inside
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
