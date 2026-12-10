@@ -38,6 +38,10 @@ DataSet parseJson(const QByteArray &data);
 inline const QString ListField = QStringLiteral("label");
 DataSet parseList(const QString &text);
 
+// The rows of `data` whose entry in `chosen` is true, in their order. Rows past
+// the end of `chosen` count as chosen.
+DataSet selectRows(const DataSet &data, const QList<bool> &chosen);
+
 // Fills the fields of `text`.
 //   {n} {n:03}             the counter, optionally padded to a width
 //   {date} {date:%d.%m.%Y} today; strftime or Qt format, ISO when none is given

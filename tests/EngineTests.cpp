@@ -567,6 +567,17 @@ void testDataParsing()
           "braces in a list entry are text, not fields");
     check(!parseList(QStringLiteral("\n# only a comment\n")).error.isEmpty(),
           "a list without entries is an error");
+
+    // Leaving rows out: reprinting two labels of a table without editing the file.
+    const DataSet some = selectRows(list, {true, false, true});
+    check(some.fields == list.fields && some.rows.size() == 2
+              && some.rows.value(1).value(ListField) == QStringLiteral("Rack {n}"),
+          "only the chosen rows remain, in their order");
+    listSpec.text = QStringLiteral("{n}. {%1}").arg(ListField);
+    check(buildBatch(listSpec, some, RunOptions()).specs.value(1).text == QStringLiteral("2. Rack {n}"),
+          "and the counter runs over what is printed");
+    check(selectRows(list, {true}).rows.size() == 3, "rows nobody decided about are printed");
+    check(selectRows(list, {false, false, false}).rows.isEmpty(), "none chosen leaves none");
     check(!parseData(QByteArrayLiteral("{\"a\":1}\n{oops\n")).error.isEmpty(),
           "and broken JSON names its line");
 }

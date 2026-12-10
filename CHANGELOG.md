@@ -22,6 +22,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   JSON table (`--data`), all as one job. The interface has the same under "Run of
   labels", and `print --help` shows examples.
 - "List …" in the interface: type or paste the labels of a run, one per line.
+- The rows of a list or an imported table are shown below the preview: tick the
+  ones to print, click a row to see its label, double-click a cell to change it.
 - A network printer is followed until it has finished printing, feeding and
   cutting before a label counts as printed; an error it reports on the way fails
   the job.

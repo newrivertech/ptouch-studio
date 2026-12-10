@@ -257,6 +257,17 @@ DataSet parseList(const QString &text)
     return set;
 }
 
+DataSet selectRows(const DataSet &data, const QList<bool> &chosen)
+{
+    DataSet some;
+    some.fields = data.fields;
+    some.error = data.error;
+    for (int i = 0; i < data.rows.size(); ++i)
+        if (chosen.value(i, true))
+            some.rows << data.rows.at(i);
+    return some;
+}
+
 QString expandTemplate(const QString &text, const Row &row, qint64 n, const QDateTime &now,
                        QStringList *unknown)
 {

@@ -192,7 +192,12 @@ The graphical interface has the same under **Run of labels**: the number of labe
 and where `{n}` starts, **List …** to type or paste the labels one per line (`|`
 starts a new line within a label), **Import …** for a CSV or JSON table, and a
 selector to page through the labels in the preview. A list arrives in the text as
-the field `{label}`, so `Room {label}` puts the same word in front of every entry. It asks before a run is printed and names
+the field `{label}`, so `Room {label}` puts the same word in front of every entry.
+
+With a list or a table loaded, its rows appear below the preview. Only ticked rows
+are printed (**All** and **None** set every tick at once), a click on a row shows
+its label, and a double-click changes a cell — in the window only, the imported
+file stays as it is. It asks before a run is printed and names
 the tape it will use.
 
 ## Supported devices

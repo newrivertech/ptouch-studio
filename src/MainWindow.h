@@ -21,6 +21,8 @@ class QProgressBar;
 class QPushButton;
 class QLineEdit;
 class QSpinBox;
+class QTableWidget;
+class QTableWidgetItem;
 class QTimer;
 
 namespace ptouch {
@@ -58,9 +60,13 @@ private slots:
     void importData();
     void editList();
     void clearData();
+    void rowEdited(QTableWidgetItem *item);
+    void showRow(int row);
+    void tickAllRows(bool on);
 
 private:
     void useData(const DataSet &data, const QString &source);
+    void fillTable();
     QWidget *buildControls();
     Spec collectSpec() const;
     void updateStatusLabel();
@@ -79,6 +85,8 @@ private:
     Layout m_layout;
     Batch m_batch;      // every label Print will send
     DataSet m_data;     // imported table or typed list, empty when there is none
+    QList<bool> m_rowOn;        // per row of m_data: ticked, i.e. part of the run
+    QString m_dataSource;       // file name or "List", for the summary line
     QString m_listText;         // the list as typed, kept for editing it again
     QString m_textBeforeList;   // label text the list's "{label}" replaced
 
@@ -107,6 +115,9 @@ private:
     QSpinBox *m_runStep = nullptr;
     QCheckBox *m_cutEach = nullptr;
     QLabel *m_dataInfo = nullptr;
+    QWidget *m_rowsPanel = nullptr;   // the table below the preview, shown with data
+    QTableWidget *m_table = nullptr;
+    QLabel *m_rowsInfo = nullptr;
     QPushButton *m_dataClear = nullptr;
     QSpinBox *m_previewIndex = nullptr;
     QComboBox *m_artworkKind = nullptr;

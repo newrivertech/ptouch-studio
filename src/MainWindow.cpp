@@ -42,6 +42,8 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QTableWidget>
+#include <QHeaderView>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -81,6 +83,40 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto *right = new QVBoxLayout;
     m_preview = new PreviewWidget;
     right->addWidget(m_preview, 1);
+
+    // The rows of an imported table or a typed list: which of them are printed,
+    // and what they say. Edits stay in the window; the file is not touched.
+    m_rowsPanel = new QWidget;
+    auto *rows = new QVBoxLayout(m_rowsPanel);
+    rows->setContentsMargins(0, 0, 0, 0);
+    auto *rowsHead = new QHBoxLayout;
+    m_rowsInfo = new QLabel;
+    auto *tickAll = new QPushButton(tr("All"));
+    auto *tickNone = new QPushButton(tr("None"));
+    tickAll->setToolTip(tr("Print every row"));
+    tickNone->setToolTip(tr("Untick every row, to then pick a few"));
+    connect(tickAll, &QPushButton::clicked, this, [this] { tickAllRows(true); });
+    connect(tickNone, &QPushButton::clicked, this, [this] { tickAllRows(false); });
+    rowsHead->addWidget(m_rowsInfo, 1);
+    rowsHead->addWidget(tickAll);
+    rowsHead->addWidget(tickNone);
+    rows->addLayout(rowsHead);
+    m_table = new QTableWidget;
+    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setAlternatingRowColors(true);
+    m_table->verticalHeader()->setVisible(false);
+    m_table->horizontalHeader()->setStretchLastSection(true);
+    m_table->setMinimumHeight(120);
+    m_table->setMaximumHeight(230);
+    m_table->setToolTip(tr("Ticked rows are printed. Click a row to see its label, "
+                           "double-click a cell to change it."));
+    connect(m_table, &QTableWidget::itemChanged, this, &MainWindow::rowEdited);
+    connect(m_table, &QTableWidget::currentCellChanged, this,
+            [this](int row, int, int before, int) { if (row != before) showRow(row); });
+    rows->addWidget(m_table);
+    m_rowsPanel->setVisible(false);
+    right->addWidget(m_rowsPanel);
 
     m_warning = new QLabel;
     m_warning->setWordWrap(true);
@@ -514,7 +550,25 @@ void MainWindow::refresh()
     run.start = m_runStart->value();
     run.step = m_runStep->value();
     run.count = hasData ? 0 : m_runCount->value();
-    m_batch = buildBatch(pattern, m_data, run);
+    const DataSet ticked = selectRows(m_data, m_rowOn);
+    if (hasData && ticked.rows.isEmpty()) {
+        // Without rows buildBatch would print the bare text, braces and all.
+        m_batch = Batch();
+        m_batch.errors << tr("No row is ticked — nothing to print.");
+    } else {
+        m_batch = buildBatch(pattern, ticked, run);
+    }
+    if (hasData) {
+        QStringList fields;
+        for (const QString &f : std::as_const(m_data.fields))
+            fields << QStringLiteral("{%1}").arg(f);
+        m_dataInfo->setText(tr("%1 — %2 labels. Fields: %3")
+                                .arg(m_dataSource)
+                                .arg(ticked.rows.size())
+                                .arg(fields.join(QStringLiteral(" "))));
+        m_rowsInfo->setText(tr("%1 of %2 rows ticked for printing")
+                                .arg(ticked.rows.size()).arg(m_data.rows.size()));
+    }
 
     {
         const QSignalBlocker blocker(m_previewIndex);
@@ -560,15 +614,110 @@ void MainWindow::importData()
 void MainWindow::useData(const DataSet &data, const QString &source)
 {
     m_data = data;
-    QStringList fields;
-    for (const QString &f : std::as_const(m_data.fields))
-        fields << QStringLiteral("{%1}").arg(f);
-    m_dataInfo->setText(tr("%1 — %2 labels. Fields: %3")
-                            .arg(source)
-                            .arg(m_data.rows.size())
-                            .arg(fields.join(QStringLiteral(" "))));
+    m_dataSource = source;
+    m_rowOn = QList<bool>(m_data.rows.size(), true);
+    fillTable();
     m_dataClear->setVisible(true);
+    m_rowsPanel->setVisible(true);
     m_previewIndex->setValue(1);
+    refresh();
+}
+
+namespace {
+
+// A table cell is one line. In a list "|" already stands for a line break; in a
+// table from a file it may be data, so there a break is only shown, as "⏎".
+QString cellText(const QString &value, bool list)
+{
+    return QString(value).replace(QLatin1Char('\n'),
+                                  list ? QStringLiteral(" | ") : QStringLiteral(" ⏎ "));
+}
+
+} // namespace
+
+void MainWindow::fillTable()
+{
+    const QSignalBlocker blocker(m_table);
+    const bool list = !m_listText.isEmpty();
+    m_table->clear();
+    m_table->setColumnCount(int(m_data.fields.size()) + 1);
+    m_table->setRowCount(int(m_data.rows.size()));
+    m_table->setHorizontalHeaderLabels(QStringList{tr("Print")} + m_data.fields);
+    for (int r = 0; r < m_data.rows.size(); ++r) {
+        auto *tick = new QTableWidgetItem;
+        tick->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
+        tick->setCheckState(m_rowOn.value(r, true) ? Qt::Checked : Qt::Unchecked);
+        m_table->setItem(r, 0, tick);
+        for (int c = 0; c < m_data.fields.size(); ++c) {
+            const QString value = m_data.rows.at(r).value(m_data.fields.at(c));
+            auto *cell = new QTableWidgetItem(cellText(value, list));
+            // A line break from a file cannot be typed back in a one-line cell.
+            if (!list && value.contains(QLatin1Char('\n')))
+                cell->setFlags(cell->flags() & ~Qt::ItemIsEditable);
+            m_table->setItem(r, c + 1, cell);
+        }
+    }
+    m_table->resizeColumnsToContents();
+}
+
+void MainWindow::rowEdited(QTableWidgetItem *item)
+{
+    const int r = item->row();
+    if (r < 0 || r >= m_data.rows.size())
+        return;
+    if (item->column() == 0) {
+        m_rowOn[r] = item->checkState() == Qt::Checked;
+    } else {
+        const bool list = !m_listText.isEmpty();
+        QString value = item->text();
+        if (list) {
+            QStringList parts = value.split(QLatin1Char('|'));
+            for (QString &part : parts)
+                part = part.trimmed();
+            value = parts.join(QLatin1Char('\n'));
+        }
+        m_data.rows[r][m_data.fields.at(item->column() - 1)] = value;
+        if (list) {
+            // Keep the typed list in step, so "List …" shows what the table says.
+            QStringList lines;
+            for (const Row &row : std::as_const(m_data.rows))
+                lines << cellText(row.value(ListField), true);
+            m_listText = lines.join(QLatin1Char('\n'));
+        }
+        m_table->resizeColumnToContents(item->column());
+    }
+    refresh();
+    showRow(r);
+}
+
+// Puts the label of this row into the preview — if it is one that gets printed.
+void MainWindow::showRow(int row)
+{
+    if (row < 0 || row >= m_data.rows.size() || !m_rowOn.value(row, true))
+        return;
+    int before = 0;
+    int ticked = 0;
+    for (int i = 0; i < m_data.rows.size(); ++i) {
+        if (!m_rowOn.value(i, true))
+            continue;
+        ++ticked;
+        if (i < row)
+            ++before;
+    }
+    // Copies repeat each label, so a row owns that many places in the run.
+    const int perRow = ticked > 0 ? std::max(1, m_batch.size() / ticked) : 1;
+    m_previewIndex->setValue(before * perRow + 1);
+}
+
+void MainWindow::tickAllRows(bool on)
+{
+    m_rowOn = QList<bool>(m_data.rows.size(), on);
+    {
+        const QSignalBlocker blocker(m_table);
+        for (int r = 0; r < m_table->rowCount(); ++r)
+            if (QTableWidgetItem *tick = m_table->item(r, 0))
+                tick->setCheckState(on ? Qt::Checked : Qt::Unchecked);
+    }
     refresh();
 }
 
@@ -629,8 +778,15 @@ void MainWindow::clearData()
     m_listText.clear();
     m_textBeforeList.clear();
     m_data = DataSet();
+    m_rowOn.clear();
+    m_dataSource.clear();
     m_dataInfo->setText(tr("none"));
     m_dataClear->setVisible(false);
+    m_rowsPanel->setVisible(false);
+    {
+        const QSignalBlocker blocker(m_table);
+        m_table->setRowCount(0);
+    }
     m_previewIndex->setValue(1);
     refresh();
 }
@@ -1008,6 +1164,10 @@ void MainWindow::savePdf()
         QDir::homePath() + QStringLiteral("/label.pdf"), QStringLiteral("PDF (*.pdf)"));
     if (path.isEmpty())
         return;
+    if (m_batch.size() == 0) {
+        QMessageBox::warning(this, tr("Save label"), m_batch.errors.join(QLatin1Char('\n')));
+        return;
+    }
     writePdf(path, m_batch.specs, m_batch.layouts);
     statusBar()->showMessage(tr("saved: %1").arg(path), 6000);
 }
