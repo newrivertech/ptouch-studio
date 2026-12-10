@@ -9,8 +9,10 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QMap>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 
 #include "Engine.h"
@@ -68,6 +70,33 @@ struct PrintResult {
     QString message;
     int lengthPt = 0;
 };
+// What a queue lets a job choose, as `lpoptions -p queue -l` lists it. Models
+// differ: a PT-P950NW has half cut, "cut every" and three resolutions, a
+// PT-P710BT none of them. Nothing a queue does not list is offered or sent.
+struct QueueOptions {
+    QMap<QString, QStringList> choices;    // option -> its values, in the queue's order
+    QMap<QString, QString> defaults;       // option -> the value marked as default
+
+    bool has(const QString &option) const { return choices.contains(option); }
+    bool offers(const QString &option, const QString &value) const
+    {
+        return choices.value(option).contains(value);
+    }
+    int maxCutEvery() const;               // largest "cut every N", 0 without the option
+    QStringList resolutions() const { return choices.value(QStringLiteral("Resolution")); }
+    // The queue's value for "standard", "high", "draft" or one of its own names;
+    // empty when it has nothing of the kind. High is the choice with the finer
+    // step along the tape (360x720dpi), draft the one with the coarser.
+    QString resolution(const QString &wanted) const;
+};
+QueueOptions parseQueueOptions(const QString &lpoptionsOutput);
+QueueOptions queueOptions(const QString &printer);
+
+// The arguments `lp` gets for a job. Declared here for the tests.
+QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &printer,
+                        const QString &pdfPath, int copies, int pages,
+                        const QueueOptions &queue);
+
 // lp, lpstat and cancel go through this. Tests replace it so that no job ever
 // reaches a queue; `exitCode` may be null. An empty function restores the real one.
 using CommandRunner =

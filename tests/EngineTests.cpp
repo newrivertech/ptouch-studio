@@ -456,6 +456,98 @@ void testCancel()
 }
 
 
+// What `lpoptions -l` says about the PT-P950NW queue, and about a PT-P710BT.
+const char *const P950Options =
+    "PageSize/Page Size: Custom.WIDTHxHEIGHT hs-6 tz-24 *tz-36\n"
+    "Resolution/Resolution: *360dpi 360x180dpi 360x720dpi\n"
+    "MirrorPrint/Mirror Print: True *False\n"
+    "AutoCut/Auto Cut: *True False\n"
+    "AutoEject/Auto Eject: *True False\n"
+    "CutLabel/Cut every: *0 1 2 3 4 5 6 7 8 9 10\n"
+    "ExtraMargin/Extra Margin: *0mm 1mm 2mm\n"
+    "HalfCut/Half Cut (Crack & Peel): *True False\n";
+const char *const P710Options =
+    "PageSize/Page Size: Custom.WIDTHxHEIGHT *tz-24\n"
+    "MirrorPrint/Mirror Print: True *False\n"
+    "AutoCut/Auto Cut: *True False\n"
+    "AutoEject/Auto Eject: *True False\n"
+    "ExtraMargin/Extra Margin: *0mm 1mm 2mm\n";
+
+void testQueueOptions()
+{
+    const QueueOptions big = parseQueueOptions(QString::fromLatin1(P950Options));
+    check(big.has(QStringLiteral("HalfCut")) && big.defaults.value(QStringLiteral("HalfCut")) == QStringLiteral("True"),
+          "queue options: half cut is found, a description with a colon-free bracket aside");
+    check(big.resolutions() == QStringList({QStringLiteral("360dpi"), QStringLiteral("360x180dpi"),
+                                            QStringLiteral("360x720dpi")})
+              && big.defaults.value(QStringLiteral("Resolution")) == QStringLiteral("360dpi"),
+          "queue options: resolutions in the queue's order, default without its star");
+    check(big.maxCutEvery() == 10, "queue options: cut every N up to 10");
+    const QueueOptions small = parseQueueOptions(QString::fromLatin1(P710Options));
+    check(!small.has(QStringLiteral("HalfCut")) && small.maxCutEvery() == 0
+              && small.resolutions().isEmpty(),
+          "queue options: a PT-P710BT has none of the three");
+    check(parseQueueOptions(QStringLiteral("lpoptions: Unable to get PPD file for x: Not found\n"))
+              .choices.isEmpty(),
+          "queue options: an error message is not an option");
+
+    check(big.resolution(QStringLiteral("high")) == QStringLiteral("360x720dpi")
+              && big.resolution(QStringLiteral("Draft")) == QStringLiteral("360x180dpi")
+              && big.resolution(QStringLiteral("standard")) == QStringLiteral("360dpi")
+              && big.resolution(QStringLiteral("360x720dpi")) == QStringLiteral("360x720dpi"),
+          "queue options: high, draft and standard find the queue's own names");
+    check(big.resolution(QStringLiteral("1200dpi")).isEmpty()
+              && small.resolution(QStringLiteral("high")).isEmpty(),
+          "queue options: a resolution the queue lacks resolves to nothing");
+
+    Spec spec;
+    spec.model = QStringLiteral("PT-P950NW");
+    const PageSize page{34, 100};
+    const auto args = [&](const Spec &s, int copies, int pages, const QueueOptions &q) {
+        return lpArguments(s, page, QStringLiteral("q"), QStringLiteral("x.pdf"), copies, pages, q)
+            .join(QLatin1Char(' '));
+    };
+    QString a = args(spec, 1, 1, big);
+    check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("AutoEject=True"))
+              && a.contains(QStringLiteral("CutLabel=0")) && a.contains(QStringLiteral("HalfCut=True"))
+              && !a.contains(QStringLiteral("Resolution")) && a.endsWith(QStringLiteral("x.pdf")),
+          "lp: one label is cut off, half cut said outright, resolution left to the queue");
+    a = args(spec, 1, 5, big);
+    check(a.contains(QStringLiteral("AutoCut=False")) && a.contains(QStringLiteral("AutoEject=True")),
+          "lp: a run is one strip, cut at its end");
+    spec.cutEvery = 1;
+    a = args(spec, 1, 5, big);
+    check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("CutLabel=0")),
+          "lp: cut after every label");
+    spec.cutEvery = 3;
+    a = args(spec, 1, 6, big);
+    check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("CutLabel=3")),
+          "lp: cut after every third label");
+    spec.cutEvery = 50;
+    check(args(spec, 1, 60, big).contains(QStringLiteral("CutLabel=10")),
+          "lp: no more than the queue can count");
+    check(!args(spec, 1, 60, small).contains(QStringLiteral("CutLabel"))
+              && !args(spec, 1, 60, small).contains(QStringLiteral("HalfCut")),
+          "lp: a queue without the options is sent none of them");
+    spec.cutEvery = 0;
+    spec.halfCut = false;
+    spec.chain = true;
+    spec.resolution = QStringLiteral("360x720dpi");
+    a = args(spec, 1, 2, big);
+    check(a.contains(QStringLiteral("HalfCut=False")) && a.contains(QStringLiteral("AutoEject=False"))
+              && a.contains(QStringLiteral("Resolution=360x720dpi")),
+          "lp: half cut off, chain printing and high resolution on request");
+    spec.resolution = QStringLiteral("1200dpi");
+    check(!args(spec, 1, 1, big).contains(QStringLiteral("Resolution")),
+          "lp: a resolution the queue does not have is not sent");
+    spec.chain = false;
+    spec.autocut = false;
+    a = args(spec, 1, 2, big);
+    check(a.contains(QStringLiteral("AutoCut=False")) && a.contains(QStringLiteral("AutoEject=False")),
+          "lp: no cut at all");
+}
+
+
 // Request and replies as they went over the wire to a PT-P950NW with 36 mm tape.
 void testSnmp()
 {
@@ -879,6 +971,7 @@ int main(int argc, char *argv[])
     testStatusDecoding();
     testPrintWatch();
     testCancel();
+    testQueueOptions();
     testSnmp();
     testNetworkDevice();
     testWideHeadModels();

@@ -223,6 +223,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                                     QStringLiteral(PTOUCH_HOMEPAGE)));
     });
 
+    applyQueueOptions(queueOptions(m_config.printer));
     restoreSettings();
     m_building = false;
     m_detectedAt.start();
@@ -502,12 +503,39 @@ QWidget *MainWindow::buildControls()
     connect(m_previewIndex, &QSpinBox::valueChanged, this, &MainWindow::refresh);
     runForm->addRow(tr("Show label"), m_previewIndex);
 
-    m_cutEach = new QCheckBox(tr("Cut after every label"));
-    m_cutEach->setToolTip(tr("Otherwise the run stays one strip and is cut once at "
-                             "its end, which wastes the least tape."));
-    connect(m_cutEach, &QCheckBox::toggled, this, &MainWindow::refresh);
-    runForm->addRow(m_cutEach);
+    m_cutEvery = new QComboBox;
+    m_cutEvery->addItem(tr("once, at the end"), 0);
+    m_cutEvery->addItem(tr("after every label"), 1);
+    m_cutEvery->setToolTip(tr("One strip cut once at its end wastes the least tape: every "
+                              "cut costs the stretch between print head and cutter."));
+    connect(m_cutEvery, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
+    runForm->addRow(tr("Cut"), m_cutEvery);
     v->addWidget(runGroup);
+
+    // What only some printers can do. The queue says which; the group stays
+    // hidden when it offers nothing of the kind.
+    m_printerGroup = new QGroupBox(tr("Printer"));
+    auto *printerForm = new QFormLayout(m_printerGroup);
+    m_halfCut = new QCheckBox(tr("Half cut"));
+    m_halfCut->setChecked(true);
+    m_halfCut->setToolTip(tr("Cuts through the tape but not its backing, so labels "
+                             "peel off a strip (\"crack and peel\")."));
+    m_chain = new QCheckBox(tr("Chain printing"));
+    m_chain->setToolTip(tr("No feed and cut when the job ends: the last label stays in the "
+                           "printer until the next job, or the feed button, pushes it out. "
+                           "Saves the stretch of tape between print head and cutter."));
+    m_resolution = new QComboBox;
+    m_resolution->setToolTip(tr("Finer along the tape helps small text and codes; "
+                                "draft prints faster."));
+    m_resolutionLabel = new QLabel(tr("Resolution"));
+    connect(m_halfCut, &QCheckBox::toggled, this, &MainWindow::refresh);
+    connect(m_chain, &QCheckBox::toggled, this, &MainWindow::refresh);
+    connect(m_resolution, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
+    printerForm->addRow(m_halfCut);
+    printerForm->addRow(m_chain);
+    printerForm->addRow(m_resolutionLabel, m_resolution);
+    m_printerGroup->setVisible(false);
+    v->addWidget(m_printerGroup);
 
     v->addStretch(1);
 
@@ -541,7 +569,10 @@ Spec MainWindow::collectSpec() const
     s.mirror = m_mirror->isChecked();
     s.autocut = m_cut->isChecked();
     s.copies = m_copies->value();
-    s.cutEach = m_cutEach->isChecked();
+    s.cutEvery = m_cutEvery->currentData().toInt();
+    s.halfCut = m_halfCut->isChecked();
+    s.chain = m_chain->isChecked() && s.autocut;
+    s.resolution = m_resolution->currentData().toString();
     s.model = m_config.model;   // decides how much of the tape the head reaches
 
     const int kind = m_artworkKind->currentData().toInt();
@@ -562,6 +593,8 @@ void MainWindow::refresh()
     const Spec pattern = collectSpec();
     m_size->setEnabled(!pattern.autoSize);
     m_length->setEnabled(!pattern.autoLength);
+    m_cutEvery->setEnabled(pattern.autocut);
+    m_chain->setEnabled(pattern.autocut);
 
     // With a table every row is a label; without one the count decides.
     const bool hasData = !m_data.rows.isEmpty();
@@ -656,6 +689,53 @@ void MainWindow::useTable(const DataSet &data, const QString &source)
 {
     leaveList();
     useData(data, source);
+}
+
+// Offers what this queue can do and nothing else; what was chosen stays chosen
+// where the new queue still has it.
+void MainWindow::applyQueueOptions(const QueueOptions &queue)
+{
+    m_queue = queue;
+    const bool wasBuilding = m_building;
+    m_building = true;
+
+    const int cutEvery = m_cutEvery->currentData().toInt();
+    while (m_cutEvery->count() > 2)
+        m_cutEvery->removeItem(m_cutEvery->count() - 1);
+    for (int n = 2; n <= queue.maxCutEvery(); ++n)
+        m_cutEvery->addItem(tr("after every %1 labels").arg(n), n);
+    m_cutEvery->setCurrentIndex(std::max(0, m_cutEvery->findData(cutEvery)));
+
+    const QString resolution = m_resolution->currentData().toString();
+    const QString standard = queue.defaults.value(QStringLiteral("Resolution"));
+    m_resolution->clear();
+    for (const QString &value : queue.resolutions()) {
+        // "360x720dpi" -> "360 × 720 dpi", with what it is for.
+        QString text = value;
+        text.replace(QLatin1Char('x'), QStringLiteral(" × ")).replace(QStringLiteral("dpi"),
+                                                                    QStringLiteral(" dpi"));
+        if (value == standard)
+            text += tr(" (standard)");
+        else if (value == queue.resolution(QStringLiteral("high")))
+            text += tr(" (fine)");
+        else if (value == queue.resolution(QStringLiteral("draft")))
+            text += tr(" (draft)");
+        // The standard choice is stored as "no wish", so it follows the queue.
+        m_resolution->addItem(text, value == standard ? QString() : value);
+    }
+    m_resolution->setCurrentIndex(std::max(0, m_resolution->findData(resolution)));
+
+    const bool halfCut = queue.has(QStringLiteral("HalfCut"));
+    const bool chain = queue.has(QStringLiteral("AutoEject"));
+    const bool resolutions = m_resolution->count() > 1;
+    m_halfCut->setVisible(halfCut);
+    m_chain->setVisible(chain);
+    m_resolution->setVisible(resolutions);
+    m_resolutionLabel->setVisible(resolutions);
+    m_printerGroup->setVisible(halfCut || chain || resolutions);
+
+    m_building = wasBuilding;
+    refresh();
 }
 
 void MainWindow::useData(const DataSet &data, const QString &source)
@@ -1143,6 +1223,11 @@ void MainWindow::saveTemplate()
     settings.setValue(QStringLiteral("frame"), s.frame);
     settings.setValue(QStringLiteral("mirror"), s.mirror);
     settings.setValue(QStringLiteral("copies"), s.copies);
+    settings.setValue(QStringLiteral("autocut"), s.autocut);
+    settings.setValue(QStringLiteral("cutEvery"), s.cutEvery);
+    settings.setValue(QStringLiteral("halfCut"), s.halfCut);
+    settings.setValue(QStringLiteral("chain"), s.chain);
+    settings.setValue(QStringLiteral("resolution"), s.resolution);
     settings.setValue(QStringLiteral("codeType"), int(s.codeType));
     settings.setValue(QStringLiteral("artworkSide"), int(s.artworkSide));
     statusBar()->showMessage(tr("Template \"%1\" saved.").arg(name), 5000);
@@ -1174,6 +1259,11 @@ void MainWindow::loadTemplate()
     s.frame = settings.value(QStringLiteral("frame"), s.frame).toBool();
     s.mirror = settings.value(QStringLiteral("mirror"), s.mirror).toBool();
     s.copies = settings.value(QStringLiteral("copies"), s.copies).toInt();
+    s.autocut = settings.value(QStringLiteral("autocut"), s.autocut).toBool();
+    s.cutEvery = settings.value(QStringLiteral("cutEvery"), s.cutEvery).toInt();
+    s.halfCut = settings.value(QStringLiteral("halfCut"), s.halfCut).toBool();
+    s.chain = settings.value(QStringLiteral("chain"), s.chain).toBool();
+    s.resolution = settings.value(QStringLiteral("resolution"), s.resolution).toString();
     s.codeType = CodeType(settings.value(QStringLiteral("codeType"),
                                          int(s.codeType)).toInt());
     s.artworkSide = Spec::Side(settings.value(QStringLiteral("artworkSide"),
@@ -1221,6 +1311,11 @@ void MainWindow::applySpec(const Spec &spec)
     m_lineSpacing->setValue(spec.lineSpacing);
     m_frame->setChecked(spec.frame);
     m_mirror->setChecked(spec.mirror);
+    m_cut->setChecked(spec.autocut);
+    m_cutEvery->setCurrentIndex(std::max(0, m_cutEvery->findData(spec.cutEvery)));
+    m_halfCut->setChecked(spec.halfCut);
+    m_chain->setChecked(spec.chain);
+    m_resolution->setCurrentIndex(std::max(0, m_resolution->findData(spec.resolution)));
     m_copies->setValue(spec.copies);
     m_artworkKind->setCurrentIndex(std::max(0, m_artworkKind->findData(int(spec.codeType))));
     m_artworkSide->setCurrentIndex(m_artworkSide->findData(int(spec.artworkSide)));
@@ -1275,6 +1370,7 @@ void MainWindow::openSetup()
     SetupDialog dialog(this);
     dialog.exec();
     m_config = Config::load();
+    applyQueueOptions(queueOptions(m_config.printer));
     detectTape(false);
 }
 
@@ -1361,6 +1457,10 @@ void MainWindow::storeSettings() const
     s.setValue(QStringLiteral("lineSpacing"), m_lineSpacing->value());
     s.setValue(QStringLiteral("frame"), m_frame->isChecked());
     s.setValue(QStringLiteral("cut"), m_cut->isChecked());
+    s.setValue(QStringLiteral("cutEvery"), m_cutEvery->currentData().toInt());
+    s.setValue(QStringLiteral("halfCut"), m_halfCut->isChecked());
+    s.setValue(QStringLiteral("chain"), m_chain->isChecked());
+    s.setValue(QStringLiteral("resolution"), m_resolution->currentData().toString());
 }
 
 void MainWindow::restoreSettings()
@@ -1381,6 +1481,12 @@ void MainWindow::restoreSettings()
     m_lineSpacing->setValue(s.value(QStringLiteral("lineSpacing"), 1.1).toDouble());
     m_frame->setChecked(s.value(QStringLiteral("frame"), false).toBool());
     m_cut->setChecked(s.value(QStringLiteral("cut"), true).toBool());
+    m_cutEvery->setCurrentIndex(
+        std::max(0, m_cutEvery->findData(s.value(QStringLiteral("cutEvery"), 0).toInt())));
+    m_halfCut->setChecked(s.value(QStringLiteral("halfCut"), true).toBool());
+    m_chain->setChecked(s.value(QStringLiteral("chain"), false).toBool());
+    m_resolution->setCurrentIndex(
+        std::max(0, m_resolution->findData(s.value(QStringLiteral("resolution")).toString())));
 }
 
 } // namespace ptouch

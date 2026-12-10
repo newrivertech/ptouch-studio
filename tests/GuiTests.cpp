@@ -18,6 +18,8 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
+#include <QGroupBox>
 #include <QDialog>
 #include <QEventLoop>
 #include <QLabel>
@@ -81,6 +83,7 @@ struct MainWindowTest {
     static void paste(MainWindow &w);
     static void fields(MainWindow &w);
     static void cancel(MainWindow &w);
+    static void printerOptions(MainWindow &w, const QString &shot);
 };
 
 void MainWindowTest::listOfLabels(MainWindow &w)
@@ -302,6 +305,69 @@ void MainWindowTest::cancel(MainWindow &w)
     setCommandRunner({});
 }
 
+void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
+{
+    // As `lpoptions -l` lists them for a PT-P950NW and for a PT-P710BT.
+    const QueueOptions big = parseQueueOptions(QStringLiteral(
+        "Resolution/Resolution: *360dpi 360x180dpi 360x720dpi\n"
+        "AutoCut/Auto Cut: *True False\n"
+        "AutoEject/Auto Eject: *True False\n"
+        "CutLabel/Cut every: *0 1 2 3 4 5 6 7 8 9 10\n"
+        "HalfCut/Half Cut (Crack & Peel): *True False\n"));
+    const QueueOptions small = parseQueueOptions(QStringLiteral(
+        "AutoCut/Auto Cut: *True False\n"
+        "AutoEject/Auto Eject: *True False\n"));
+
+    w.applyQueueOptions(QueueOptions());
+    check(!w.m_printerGroup->isVisibleTo(&w) && w.m_cutEvery->count() == 2,
+          "a queue that offers nothing shows no printer options");
+    Spec s = w.collectSpec();
+    check(s.halfCut && !s.chain && s.resolution.isEmpty() && s.cutEvery == 0,
+          "and the label goes out with the driver's defaults");
+
+    w.applyQueueOptions(big);
+    check(w.m_printerGroup->isVisibleTo(&w) && w.m_halfCut->isVisibleTo(&w)
+              && w.m_chain->isVisibleTo(&w) && w.m_resolution->isVisibleTo(&w),
+          "a PT-P950NW queue offers half cut, chain printing and resolution");
+    check(w.m_cutEvery->count() == 11 && w.m_resolution->count() == 3
+              && w.m_resolution->itemText(0).contains(QStringLiteral("standard"))
+              && w.m_resolution->currentData().toString().isEmpty(),
+          "with cuts up to every 10 labels and three resolutions, the standard one chosen");
+
+    w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(3));
+    w.m_halfCut->setChecked(false);
+    w.m_chain->setChecked(true);
+    w.m_resolution->setCurrentIndex(w.m_resolution->findData(QStringLiteral("360x720dpi")));
+    s = w.collectSpec();
+    check(s.cutEvery == 3 && !s.halfCut && s.chain && s.resolution == QStringLiteral("360x720dpi"),
+          "the choices reach the label");
+    check(w.m_batch.specs.value(0).resolution == QStringLiteral("360x720dpi"),
+          "and the run that Print sends");
+    if (!shot.isEmpty()) {
+        QApplication::processEvents();
+        w.m_printerGroup->grab().save(shot);
+    }
+
+    w.m_cut->setChecked(false);
+    check(!w.m_chain->isEnabled() && !w.m_cutEvery->isEnabled() && !w.collectSpec().chain,
+          "without cutting there is nothing to chain or to count");
+    w.m_cut->setChecked(true);
+
+    // Another printer: what it lacks goes away, what it has stays as chosen.
+    w.applyQueueOptions(small);
+    check(w.m_printerGroup->isVisibleTo(&w) && !w.m_halfCut->isVisibleTo(&w)
+              && !w.m_resolution->isVisibleTo(&w) && w.m_chain->isVisibleTo(&w)
+              && w.m_chain->isChecked(),
+          "a PT-P710BT queue keeps chain printing and drops the rest");
+    s = w.collectSpec();
+    check(s.cutEvery == 0 && s.resolution.isEmpty(),
+          "a cut count and a resolution the queue lacks are not asked for");
+
+    w.m_chain->setChecked(false);
+    w.m_halfCut->setChecked(true);
+    w.applyQueueOptions(QueueOptions());
+}
+
 } // namespace ptouch
 
 int main(int argc, char *argv[])
@@ -338,6 +404,7 @@ int main(int argc, char *argv[])
     MainWindowTest::paste(window);
     MainWindowTest::fields(window);
     MainWindowTest::cancel(window);
+    MainWindowTest::printerOptions(window, argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString());
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;

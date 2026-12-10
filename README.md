@@ -200,6 +200,16 @@ date and time, and the columns of whatever is loaded — and puts the chosen one
 the cursor. A field the data does not have is named in red under the preview as
 soon as it is typed.
 
+**Cutting and resolution.** Under **Run of labels**, *Cut* decides where a run is
+severed: once at its end, after every label, or — where the printer can count —
+after every N labels. The **Printer** group appears when the queue offers more:
+*Half cut* (through the tape but not its backing), *Chain printing* (no feed and
+cut at the end of the job; the last label waits in the printer) and *Resolution*.
+On the command line these are `--cut-each`, `--cut-every N`, `--no-half-cut`,
+`--chain` and `--resolution standard|high|draft`. What a queue offers differs by
+model — `lpoptions -p <queue> -l` lists it — and nothing it lacks is offered or
+sent.
+
 While a job is under way the status line says how far it is, and **Cancel job**
 takes it out of the queue. That works for as long as CUPS still holds the job — a
 printer that is switched off, a queue that is busy. Once the data is with the

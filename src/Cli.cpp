@@ -97,7 +97,8 @@ QString printExamples()
     return QStringLiteral(R"(
 Runs of labels:
   Several labels go out as one job, cut once at the end (--cut-each cuts after
-  every label). All labels of a run are as long as the longest one.
+  every label, --cut-every N after every N). All labels of a run are as long as
+  the longest one.
 
   A counter:
     ptouch-studio print --count 20 "Rack {n:03}"               Rack 001 … Rack 020
@@ -118,6 +119,14 @@ Placeholders in the text:
   {time}  {time:FORMAT}   now, HH:mm by default
   {column}                that column of the --data table, in any case
   {{  }}                  literal braces
+
+Cutting and resolution (what the printer's queue offers; lpoptions -l lists it):
+  --no-cut          no cut at all, not even at the end
+  --chain           cuts within the job, none at its end: the last label waits
+                    in the printer and saves the feed to the cutter
+  --no-half-cut     no half cut, on printers that make one
+  --resolution high finer along the tape (360x720 dpi on a PT-P900 series),
+                    for small text and codes; "draft" is the coarse one
 
 Try it first:
   --pdf FILE writes the label or the whole run to a PDF and prints nothing.
@@ -185,6 +194,20 @@ int cmdPrint(const QStringList &args)
                  QStringLiteral("number"), QStringLiteral("1")});
     p.addOption({QStringLiteral("cut-each"),
                  QStringLiteral("cut after every label of a run instead of once at its end")});
+    p.addOption({QStringLiteral("cut-every"),
+                 QStringLiteral("cut after every N labels of a run (printers that can "
+                                "count them)"),
+                 QStringLiteral("N")});
+    p.addOption({QStringLiteral("no-half-cut"),
+                 QStringLiteral("no half cut (through the tape, not the backing) where the "
+                                "printer would make one")});
+    p.addOption({QStringLiteral("chain"),
+                 QStringLiteral("chain printing: no feed and cut at the end; the last label "
+                                "stays in the printer until the next job")});
+    p.addOption({QStringLiteral("resolution"),
+                 QStringLiteral("standard | high | draft, or a value the queue lists "
+                                "(lpoptions -l), on printers with a choice"),
+                 QStringLiteral("value")});
     p.addOption({QStringLiteral("pdf"), QStringLiteral("write a PDF instead of printing"),
                  QStringLiteral("file")});
     p.addHelpOption();
@@ -223,8 +246,53 @@ int cmdPrint(const QStringList &args)
     spec.frame = p.isSet(QStringLiteral("frame"));
     spec.mirror = p.isSet(QStringLiteral("mirror"));
     spec.autocut = !p.isSet(QStringLiteral("no-cut"));
-    spec.cutEach = p.isSet(QStringLiteral("cut-each"));
+    spec.cutEvery = p.isSet(QStringLiteral("cut-each")) ? 1 : 0;
+    if (p.isSet(QStringLiteral("cut-every"))) {
+        bool number = false;
+        spec.cutEvery = p.value(QStringLiteral("cut-every")).toInt(&number);
+        if (!number || spec.cutEvery < 1) {
+            err() << QStringLiteral("--cut-every takes a number of labels, 1 or more.") << Qt::endl;
+            return 2;
+        }
+    }
+    spec.halfCut = !p.isSet(QStringLiteral("no-half-cut"));
+    spec.chain = p.isSet(QStringLiteral("chain"));
     spec.model = cfg.model;
+
+    // What the printer cannot do is said before anything is sent, not left to
+    // come out wrong on tape. A PDF needs none of it.
+    if (!p.isSet(QStringLiteral("pdf"))) {
+        const bool wantsResolution = p.isSet(QStringLiteral("resolution"));
+        if (wantsResolution || spec.cutEvery >= 2 || !spec.halfCut) {
+            const QueueOptions queue = queueOptions(cfg.printer);
+            if (wantsResolution) {
+                spec.resolution = queue.resolution(p.value(QStringLiteral("resolution")));
+                if (spec.resolution.isEmpty()) {
+                    err() << (queue.resolutions().isEmpty()
+                                  ? QStringLiteral("The queue %1 offers no choice of resolution.")
+                                        .arg(cfg.printer)
+                                  : QStringLiteral("The queue %1 has no resolution \"%2\". It "
+                                                   "offers: standard, high, draft, %3.")
+                                        .arg(cfg.printer, p.value(QStringLiteral("resolution")),
+                                             queue.resolutions().join(QStringLiteral(", "))))
+                          << Qt::endl;
+                    return 2;
+                }
+            }
+            if (spec.cutEvery >= 2 && spec.cutEvery > queue.maxCutEvery()) {
+                err() << (queue.maxCutEvery() == 0
+                              ? QStringLiteral("The queue %1 cannot cut every N labels — only "
+                                               "--cut-each or one cut at the end.").arg(cfg.printer)
+                              : QStringLiteral("The queue %1 cuts every %2 labels at most.")
+                                    .arg(cfg.printer).arg(queue.maxCutEvery()))
+                      << Qt::endl;
+                return 2;
+            }
+            if (!spec.halfCut && !queue.has(QStringLiteral("HalfCut")))
+                err() << QStringLiteral("Note: the queue %1 has no half cut to switch off.")
+                             .arg(cfg.printer) << Qt::endl;
+        }
+    }
 
     // Read the table before asking the printer anything: a typo in a file name
     // should not cost a network round trip first.

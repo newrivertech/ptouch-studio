@@ -14,6 +14,7 @@ class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QFontComboBox;
+class QGroupBox;
 class QLabel;
 class QMenu;
 class QPlainTextEdit;
@@ -69,6 +70,7 @@ private slots:
 
 private:
     void useData(const DataSet &data, const QString &source);
+    void applyQueueOptions(const QueueOptions &queue);
     QStringList fieldChoices() const;
     void useList(const QString &text);
     void useTable(const DataSet &data, const QString &source);
@@ -121,7 +123,13 @@ private:
     QSpinBox *m_runCount = nullptr;
     QSpinBox *m_runStart = nullptr;
     QSpinBox *m_runStep = nullptr;
-    QCheckBox *m_cutEach = nullptr;
+    QComboBox *m_cutEvery = nullptr;      // cuts within a run
+    QGroupBox *m_printerGroup = nullptr;  // what only some printers can do
+    QCheckBox *m_halfCut = nullptr;
+    QCheckBox *m_chain = nullptr;
+    QComboBox *m_resolution = nullptr;
+    QLabel *m_resolutionLabel = nullptr;
+    QueueOptions m_queue;                 // what the print queue offers
     QLabel *m_dataInfo = nullptr;
     QWidget *m_rowsPanel = nullptr;   // the table below the preview, shown with data
     QTableWidget *m_table = nullptr;

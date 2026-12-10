@@ -83,7 +83,18 @@ struct Spec {
     bool frame = false;
     bool mirror = false;
     bool autocut = true;
-    bool cutEach = false;   // cut between the labels of a run, not only at its end
+    // Cuts within a run: 0 = one strip, cut once at its end; 1 = after every
+    // label; N = after every N labels (where the printer can count them).
+    int cutEvery = 0;
+    // Half cut: through the tape but not its backing, so labels peel off a
+    // strip. Only passed on where the queue offers it; on is the driver's default.
+    bool halfCut = true;
+    // Chain printing: no feed and cut when the job ends. The last label stays in
+    // the machine until the next job or the feed button pushes it out — that
+    // saves the stretch of tape between print head and cutter on every job.
+    bool chain = false;
+    // One of the queue's Resolution choices ("360x720dpi"); empty = its default.
+    QString resolution;
     int copies = 1;
     QString model;     // empty means "assume a 128 dot, 180 dpi head"
 

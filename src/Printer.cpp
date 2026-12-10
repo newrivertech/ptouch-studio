@@ -87,36 +87,122 @@ QString parseJobId(const QString &output)
 // Several copies are printed as one continuous strip and cut once at the end:
 // each cut costs the 20-odd millimetres the tape needs to travel from head to
 // cutter, so cutting per label can waste more tape than the labels use.
-QStringList lpArguments(const Spec &spec, const PageSize &page,
-                        const QString &printer, const QString &pdfPath,
-                        int copies, int pages = 1)
+} // namespace
+
+int QueueOptions::maxCutEvery() const
+{
+    int most = 0;
+    for (const QString &value : choices.value(QStringLiteral("CutLabel")))
+        most = std::max(most, value.toInt());
+    return most;
+}
+
+QString QueueOptions::resolution(const QString &wanted) const
+{
+    const QStringList all = resolutions();
+    const QString name = wanted.trimmed().toLower();
+    if (all.contains(name))
+        return name;
+    if (name == QLatin1String("standard"))
+        return defaults.value(QStringLiteral("Resolution"));
+    if (name != QLatin1String("high") && name != QLatin1String("draft"))
+        return {};
+    // "360x720dpi": across the tape, then along it.
+    static const QRegularExpression twoAxes(QStringLiteral("^(\\d+)x(\\d+)dpi$"));
+    for (const QString &value : all) {
+        const auto m = twoAxes.match(value);
+        if (!m.hasMatch())
+            continue;
+        const bool finer = m.captured(2).toInt() > m.captured(1).toInt();
+        if (finer == (name == QLatin1String("high")))
+            return value;
+    }
+    return {};
+}
+
+// "HalfCut/Half Cut (Crack & Peel): *True False" — the default carries the star.
+QueueOptions parseQueueOptions(const QString &lpoptionsOutput)
+{
+    QueueOptions options;
+    const QStringList lines = lpoptionsOutput.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        const int colon = line.indexOf(QLatin1Char(':'));
+        if (colon <= 0)
+            continue;
+        // Always "Keyword/Readable name:". Anything else is an error message.
+        const QString head = line.left(colon);
+        const QString name = head.section(QLatin1Char('/'), 0, 0).trimmed();
+        if (!head.contains(QLatin1Char('/')) || name.isEmpty() || name.contains(QLatin1Char(' ')))
+            continue;
+        QStringList values;
+        const QStringList words = line.mid(colon + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (QString word : words) {
+            if (word.startsWith(QLatin1Char('*'))) {
+                word.remove(0, 1);
+                options.defaults.insert(name, word);
+            }
+            values << word;
+        }
+        options.choices.insert(name, values);
+    }
+    return options;
+}
+
+QueueOptions queueOptions(const QString &printer)
+{
+    int code = 0;
+    const QString out = runCommand(QStringLiteral("lpoptions"),
+                                   {QStringLiteral("-p"), printer, QStringLiteral("-l")}, &code);
+    return code == 0 ? parseQueueOptions(out) : QueueOptions();
+}
+
+QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &printer,
+                        const QString &pdfPath, int copies, int pages,
+                        const QueueOptions &queue)
 {
     const int sheets = std::max(1, copies) * std::max(1, pages);
     // A single label has no "between" to cut; a run of copies stays joined and
     // is severed once, when the job ends — unless separate labels were asked for.
-    const bool cutBetween = spec.autocut && (sheets == 1 || spec.cutEach);
+    const bool cutBetween = spec.autocut && (sheets == 1 || spec.cutEvery >= 1);
+    const auto flag = [](bool on) { return on ? QStringLiteral("True") : QStringLiteral("False"); };
     // Mirroring is already baked into the PDF so the preview stays truthful.
-    return {QStringLiteral("-d"), printer,
-            QStringLiteral("-n"), QString::number(std::max(1, copies)),
-            QStringLiteral("-o"), QStringLiteral("PageSize=Custom.%1x%2")
-                                      .arg(page.widthPt).arg(page.heightPt),
-            QStringLiteral("-o"), QStringLiteral("MirrorPrint=False"),
-            // The page is as wide as the print head, which on wide tape is
-            // narrower than the cassette. The driver's own check would reject
-            // that — we ask the printer for the tape width ourselves, before
-            // every job, which is the better guard anyway.
-            QStringLiteral("-o"), QStringLiteral("RequireMatchingLabelSize=False"),
-            QStringLiteral("-o"), QStringLiteral("ExtraMargin=%1mm").arg(cutterFeedMm(spec.model)),
-            QStringLiteral("-o"), QStringLiteral("AutoCut=%1")
-                                      .arg(cutBetween ? QStringLiteral("True")
-                                                      : QStringLiteral("False")),
-            // Without this the tape is cut at the end of the job even when the
-            // user asked for no cut at all.
-            QStringLiteral("-o"), QStringLiteral("AutoEject=%1")
-                                      .arg(spec.autocut ? QStringLiteral("True")
-                                                        : QStringLiteral("False")),
-            pdfPath};
+    QStringList args = {
+        QStringLiteral("-d"), printer,
+        QStringLiteral("-n"), QString::number(std::max(1, copies)),
+        QStringLiteral("-o"), QStringLiteral("PageSize=Custom.%1x%2")
+                                  .arg(page.widthPt).arg(page.heightPt),
+        QStringLiteral("-o"), QStringLiteral("MirrorPrint=False"),
+        // The page is as wide as the print head, which on wide tape is
+        // narrower than the cassette. The driver's own check would reject
+        // that — we ask the printer for the tape width ourselves, before
+        // every job, which is the better guard anyway.
+        QStringLiteral("-o"), QStringLiteral("RequireMatchingLabelSize=False"),
+        QStringLiteral("-o"), QStringLiteral("ExtraMargin=%1mm").arg(cutterFeedMm(spec.model)),
+        QStringLiteral("-o"), QStringLiteral("AutoCut=%1").arg(flag(cutBetween)),
+        // Without this the tape is cut at the end of the job even when the
+        // user asked for no cut at all. Chain printing is the same switch,
+        // asked for by name: cuts between the labels stay, the last one waits.
+        QStringLiteral("-o"), QStringLiteral("AutoEject=%1").arg(flag(spec.autocut && !spec.chain))};
+
+    // What follows exists on some models only, and each is said outright where
+    // it does: a default left alone is a default someone may have changed.
+    if (queue.has(QStringLiteral("CutLabel"))) {
+        // 0 leaves the counting to AutoCut, i.e. every label or none.
+        const int every = cutBetween && spec.cutEvery >= 2
+                              ? std::min(spec.cutEvery, queue.maxCutEvery()) : 0;
+        args << QStringLiteral("-o") << QStringLiteral("CutLabel=%1").arg(every);
+    }
+    if (queue.has(QStringLiteral("HalfCut")))
+        args << QStringLiteral("-o") << QStringLiteral("HalfCut=%1").arg(flag(spec.halfCut));
+    if (!spec.resolution.isEmpty()
+        && queue.offers(QStringLiteral("Resolution"), spec.resolution))
+        args << QStringLiteral("-o") << QStringLiteral("Resolution=%1").arg(spec.resolution);
+
+    args << pdfPath;
+    return args;
 }
+
+namespace {
 
 QString tempPdfPath()
 {
@@ -203,7 +289,8 @@ void PrintJob::start(const QList<Spec> &specs, const QList<Layout> &layouts,
                QStringLiteral("%1 x %2 pt").arg(page.widthPt).arg(page.heightPt));
     log::field(QStringLiteral("pdf"),
                QStringLiteral("%1 (%2 bytes)").arg(m_pdfPath).arg(QFileInfo(m_pdfPath).size()));
-    const QStringList args = lpArguments(spec, page, printer, m_pdfPath, spec.copies, pages);
+    const QStringList args = lpArguments(spec, page, printer, m_pdfPath, spec.copies, pages,
+                                         queueOptions(printer));
     log::field(QStringLiteral("lp"), args.join(QLatin1Char(' ')));
 
     emit progress(QStringLiteral("Submitting job …"));
@@ -363,7 +450,8 @@ PrintResult printAndWait(const QList<Spec> &specs, const QList<Layout> &layouts,
     result.lengthPt = page.heightPt;
 
     const int copies = std::max(1, spec.copies);
-    const QStringList args = lpArguments(spec, page, printer, pdf, copies, pages);
+    const QStringList args = lpArguments(spec, page, printer, pdf, copies, pages,
+                                         queueOptions(printer));
     log::section(QStringLiteral("print job (cli)"));
     log::field(QStringLiteral("queue"), printer);
     log::field(QStringLiteral("page size"),
