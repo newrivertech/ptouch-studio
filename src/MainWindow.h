@@ -60,6 +60,7 @@ private slots:
     void saveDiagnostics();
     void importData();
     void editList();
+    void pasteData();
     void clearData();
     void rowEdited(QTableWidgetItem *item);
     void showRow(int row);
@@ -67,6 +68,9 @@ private slots:
 
 private:
     void useData(const DataSet &data, const QString &source);
+    void useList(const QString &text);
+    void useTable(const DataSet &data, const QString &source);
+    void leaveList();
     void fillTable();
     QWidget *buildControls();
     Spec collectSpec() const;

@@ -190,8 +190,9 @@ to look at first.
 
 The graphical interface has the same under **Run of labels**: the number of labels
 and where `{n}` starts, **List …** to type or paste the labels one per line (`|`
-starts a new line within a label), **Import …** for a CSV or JSON table, and a
-selector to page through the labels in the preview. A list arrives in the text as
+starts a new line within a label), **Import …** for a CSV or JSON table, **Paste**
+for cells copied from a spreadsheet (first row naming the columns; plain lines are
+taken as a list), and a selector to page through the labels in the preview. A list arrives in the text as
 the field `{label}`, so `Room {label}` puts the same word in front of every entry.
 
 With a list or a table loaded, its rows appear below the preview. Only ticked rows

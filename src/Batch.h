@@ -38,6 +38,13 @@ DataSet parseJson(const QByteArray &data);
 inline const QString ListField = QStringLiteral("label");
 DataSet parseList(const QString &text);
 
+// What a paste holds. Cells copied from a spreadsheet arrive separated by tabs,
+// the first row naming the columns; JSON is taken as in parseData. Anything else
+// is lines of text, i.e. a list. A single spreadsheet column has no tabs either
+// and so comes in as a list, header line included.
+enum class Pasted { Table, List };
+Pasted pastedKind(const QString &text);
+
 // The rows of `data` whose entry in `chosen` is true, in their order. Rows past
 // the end of `chosen` count as chosen.
 DataSet selectRows(const DataSet &data, const QList<bool> &chosen);

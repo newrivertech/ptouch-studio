@@ -16,6 +16,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QDialog>
 #include <QEventLoop>
 #include <QLabel>
@@ -74,6 +75,7 @@ void spin(int ms)
 struct MainWindowTest {
     static void listOfLabels(MainWindow &w);
     static void rowsTable(MainWindow &w);
+    static void paste(MainWindow &w);
 };
 
 void MainWindowTest::listOfLabels(MainWindow &w)
@@ -181,6 +183,48 @@ void MainWindowTest::rowsTable(MainWindow &w)
           "Remove hides the table");
 }
 
+void MainWindowTest::paste(MainWindow &w)
+{
+    QClipboard *clipboard = QGuiApplication::clipboard();
+    w.m_text->setPlainText(QStringLiteral("Shelf"));
+
+    // What LibreOffice and Excel put on the clipboard for a block of cells.
+    clipboard->setText(QStringLiteral("name\tbin\nScrews M4\t12\nWashers\t13\n"));
+    w.m_text->setPlainText(QStringLiteral("{name}\nBin {bin}"));
+    w.pasteData();
+    check(w.m_data.fields == QStringList({QStringLiteral("name"), QStringLiteral("bin")})
+              && w.m_batch.size() == 2 && w.m_batch.errors.isEmpty()
+              && w.m_batch.specs.value(1).text == QStringLiteral("Washers\nBin 13"),
+          "cells from a spreadsheet become the run, first row naming the fields");
+    check(w.m_dataInfo->text().startsWith(QStringLiteral("Clipboard")) && w.m_table->rowCount() == 2,
+          "the window says where they came from and shows them");
+
+    // Plain lines: a list, as if typed into the list box.
+    w.m_text->setPlainText(QStringLiteral("Shelf"));
+    clipboard->setText(QStringLiteral("Kitchen\nGarage\nAttic\n"));
+    w.pasteData();
+    check(w.m_batch.size() == 3 && w.m_text->toPlainText() == QStringLiteral("{label}")
+              && w.m_listText.contains(QStringLiteral("Garage")),
+          "plain lines are pasted as a list");
+
+    // A table after a list: the list's field must not be left behind in the text.
+    clipboard->setText(QStringLiteral("name\tbin\nNuts\t14\n"));
+    w.pasteData();
+    check(w.m_listText.isEmpty() && w.m_text->toPlainText() == QStringLiteral("Shelf")
+              && w.m_batch.size() == 1 && w.m_batch.errors.isEmpty(),
+          "a table replaces a list and gives the text back");
+
+    // A header without rows: an error, and what was loaded stays.
+    clipboard->setText(QStringLiteral("name\tbin\n"));
+    w.pasteData();   // the message box is closed by the bouncer
+    check(w.m_data.rows.size() == 1 && w.m_dataInfo->text().startsWith(QStringLiteral("Clipboard")),
+          "a paste that cannot be read leaves the loaded data alone");
+    clipboard->clear();
+    w.pasteData();
+    check(w.m_data.rows.size() == 1, "and so does an empty clipboard");
+    w.clearData();
+}
+
 } // namespace ptouch
 
 int main(int argc, char *argv[])
@@ -214,6 +258,7 @@ int main(int argc, char *argv[])
 
     MainWindowTest::listOfLabels(window);
     MainWindowTest::rowsTable(window);
+    MainWindowTest::paste(window);
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;

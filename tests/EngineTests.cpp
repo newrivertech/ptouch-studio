@@ -568,6 +568,17 @@ void testDataParsing()
     check(!parseList(QStringLiteral("\n# only a comment\n")).error.isEmpty(),
           "a list without entries is an error");
 
+    // A paste: tabs mean spreadsheet cells, JSON is JSON, the rest is a list.
+    check(pastedKind(QStringLiteral("name\tid\nSwitch\t7\n")) == Pasted::Table,
+          "tab-separated cells are pasted as a table");
+    check(pastedKind(QStringLiteral("[{\"a\":1}]")) == Pasted::Table
+              && pastedKind(QStringLiteral("{\"a\":\"x\"}\n{\"a\":\"y\"}")) == Pasted::Table,
+          "so is JSON");
+    check(pastedKind(QStringLiteral("Kitchen, north\nGarage\n")) == Pasted::List,
+          "lines of text are pasted as a list, commas and all");
+    check(pastedKind(QStringLiteral("{n} of 5\nRack {n}")) == Pasted::List,
+          "and so are lines that merely start with a brace");
+
     // Leaving rows out: reprinting two labels of a table without editing the file.
     const DataSet some = selectRows(list, {true, false, true});
     check(some.fields == list.fields && some.rows.size() == 2

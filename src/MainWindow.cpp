@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
@@ -467,14 +468,20 @@ QWidget *MainWindow::buildControls()
     auto *dataList = new QPushButton(tr("List …"));
     dataList->setToolTip(tr("Type or paste the labels, one per line."));
     dataImport->setToolTip(tr("A CSV or JSON table; its columns become fields."));
+    auto *dataPaste = new QPushButton(tr("Paste"));
+    dataPaste->setToolTip(tr("Cells copied from a spreadsheet, first row naming the "
+                             "columns — or plain lines, taken as a list."));
     connect(dataImport, &QPushButton::clicked, this, &MainWindow::importData);
     connect(dataList, &QPushButton::clicked, this, &MainWindow::editList);
+    connect(dataPaste, &QPushButton::clicked, this, &MainWindow::pasteData);
     connect(m_dataClear, &QPushButton::clicked, this, &MainWindow::clearData);
     dataRow->addWidget(dataList);
     dataRow->addWidget(dataImport);
-    dataRow->addWidget(m_dataInfo, 1);
+    dataRow->addWidget(dataPaste);
+    dataRow->addStretch(1);
     dataRow->addWidget(m_dataClear);
     runForm->addRow(tr("Data"), dataRow);
+    runForm->addRow(m_dataInfo);
 
     m_previewIndex = new QSpinBox;
     m_previewIndex->setRange(1, 1);
@@ -607,8 +614,35 @@ void MainWindow::importData()
                              QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), data.error));
         return;
     }
-    m_listText.clear();
-    useData(data, QFileInfo(path).fileName());
+    useTable(data, QFileInfo(path).fileName());
+}
+
+void MainWindow::pasteData()
+{
+    const QString text = QGuiApplication::clipboard()->text();
+    if (text.trimmed().isEmpty()) {
+        QMessageBox::information(this, tr("Paste"),
+                                 tr("The clipboard holds no text. Copy the cells in the "
+                                    "spreadsheet, header row included, then paste here."));
+        return;
+    }
+    if (pastedKind(text) == Pasted::List) {
+        useList(text);
+        return;
+    }
+    const DataSet data = parseData(text.toUtf8());
+    if (!data.error.isEmpty()) {
+        QMessageBox::warning(this, tr("Paste"), tr("Clipboard: %1").arg(data.error));
+        return;
+    }
+    useTable(data, tr("Clipboard"));
+}
+
+// A table with columns of its own replaces whatever was loaded, a list included.
+void MainWindow::useTable(const DataSet &data, const QString &source)
+{
+    leaveList();
+    useData(data, source);
 }
 
 void MainWindow::useData(const DataSet &data, const QString &source)
@@ -744,7 +778,11 @@ void MainWindow::editList()
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    const QString text = edit->toPlainText();
+    useList(edit->toPlainText());
+}
+
+void MainWindow::useList(const QString &text)
+{
     const DataSet list = parseList(text);
     if (!list.error.isEmpty()) {
         // Emptied on purpose: that is how a list is taken away again.
@@ -766,9 +804,9 @@ void MainWindow::editList()
     useData(list, tr("List"));
 }
 
-void MainWindow::clearData()
+// A label that still reads "{label}" means nothing without the list.
+void MainWindow::leaveList()
 {
-    // A label that still reads "{label}" means nothing without the list.
     if (!m_listText.isEmpty()
         && m_text->toPlainText().trimmed().compare(QStringLiteral("{%1}").arg(ListField),
                                                    Qt::CaseInsensitive) == 0) {
@@ -777,6 +815,11 @@ void MainWindow::clearData()
     }
     m_listText.clear();
     m_textBeforeList.clear();
+}
+
+void MainWindow::clearData()
+{
+    leaveList();
     m_data = DataSet();
     m_rowOn.clear();
     m_dataSource.clear();

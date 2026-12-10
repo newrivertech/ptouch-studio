@@ -257,6 +257,14 @@ DataSet parseList(const QString &text)
     return set;
 }
 
+Pasted pastedKind(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    const bool json = trimmed.startsWith(QLatin1Char('{')) && trimmed.contains(QLatin1Char('"'));
+    return text.contains(QLatin1Char('\t')) || trimmed.startsWith(QLatin1Char('[')) || json
+               ? Pasted::Table : Pasted::List;
+}
+
 DataSet selectRows(const DataSet &data, const QList<bool> &chosen)
 {
     DataSet some;
