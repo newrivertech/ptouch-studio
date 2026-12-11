@@ -212,24 +212,25 @@ tape — set a size to keep them short. On the command line: `--vertical` and
 **Cutting.** Under **Run of labels**, *Cut* decides where a run is severed: once
 at its end, or after every label (`--cut-each`). The **Printer** group appears
 when the queue offers more: *Half cut* scores the tape but not its backing
-(`--no-half-cut` switches it off), and on models other than the PT-P900 series
-*Resolution* (`--resolution standard|high|draft`). What a queue offers differs by
+(`--no-half-cut` switches it off), and *Resolution* picks one of the queue's
+print resolutions (`--resolution standard|high|draft`): high is finer along the
+tape and helps small text and codes. What a queue offers differs by
 model — `lpoptions -p <queue> -l` lists it — and nothing it lacks is offered or
 sent.
 
 As seen on a PT-P950NW with 12 mm tape: a job starts with a blank leader (13 to
 24 mm were measured). With half cut on, the leader and the labels of a strip are
 scored and peel off one by one; with it off a strip has no marks. A label cut off
-on its own comes out with blank tape added when it is short.
+on its own comes out with blank tape added when it is short. A label at 360×720
+dpi printed as it should and at the same length; the draft resolution was not
+tried.
 
-Three more things the driver offers are switched off, because they did not hold
-up on that printer: chain printing (the job after a chained one lost its print),
+Two more things the driver offers are switched off, because they did not hold up
+on that printer: chain printing (the job after a chained one lost its print), and
 a cut after every N labels (the printer counts the leader as a label, and
-splitting the run into chained jobs fails for the reason before), and on the
-PT-P900 series a resolution other than the standard one (unverified: the two
-test prints came out blank, but both followed a chained job). Setting
-`PTOUCH_EXPERIMENTAL=1` in the environment brings back `--chain`, `--cut-every N`
-and the resolution choice for anyone who wants to get to the bottom of it.
+splitting the run into chained jobs fails for the reason before). Setting
+`PTOUCH_EXPERIMENTAL=1` in the environment brings back `--chain` and
+`--cut-every N` for anyone who wants to get to the bottom of it.
 
 While a job is under way the status line says how far it is, and **Cancel job**
 takes it out of the queue. That works for as long as CUPS still holds the job — a

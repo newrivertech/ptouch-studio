@@ -130,11 +130,6 @@ bool experimentalOptions()
     return qEnvironmentVariableIntValue("PTOUCH_EXPERIMENTAL") == 1;
 }
 
-bool resolutionChoiceWorks(const QString &model)
-{
-    return experimentalOptions() || !model.startsWith(QStringLiteral("PT-P9"), Qt::CaseInsensitive);
-}
-
 QString QueueOptions::resolution(const QString &wanted) const
 {
     const QStringList all = resolutions();
@@ -237,7 +232,7 @@ QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &p
     }
     if (queue.has(QStringLiteral("HalfCut")))
         args << QStringLiteral("-o") << QStringLiteral("HalfCut=%1").arg(flag(spec.halfCut));
-    if (!spec.resolution.isEmpty() && resolutionChoiceWorks(spec.model)
+    if (!spec.resolution.isEmpty()
         && queue.offers(QStringLiteral("Resolution"), spec.resolution))
         args << QStringLiteral("-o") << QStringLiteral("Resolution=%1").arg(spec.resolution);
 

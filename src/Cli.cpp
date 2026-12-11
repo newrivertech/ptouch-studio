@@ -132,8 +132,8 @@ Cutting and resolution (what the printer's queue offers; lpoptions -l lists it):
   --no-half-cut     no half cut. With it (the default) the leader and the
                     labels of a strip are scored through the tape, not the
                     backing, and peel off; without it a strip has no marks
-  --resolution high finer along the tape, for small text and codes; "draft"
-                    is the coarse one. Not offered on the PT-P900 series
+  --resolution high finer along the tape (360x720 dpi on a PT-P900 series),
+                    for small text and codes; "draft" is the coarse one
   --chain, --cut-every N
                     switched off: they misprinted on a PT-P950NW. Only with
                     PTOUCH_EXPERIMENTAL=1, for trying
@@ -297,16 +297,6 @@ int cmdPrint(const QStringList &args)
         const bool wantsResolution = p.isSet(QStringLiteral("resolution"));
         if (wantsResolution || spec.cutEvery >= 2 || !spec.halfCut) {
             const QueueOptions queue = queueOptions(cfg.printer);
-            if (wantsResolution && !resolutionChoiceWorks(cfg.model)
-                && queue.resolution(p.value(QStringLiteral("resolution")))
-                       != queue.defaults.value(QStringLiteral("Resolution"))) {
-                err() << QStringLiteral("On the %1 only the standard resolution is offered: "
-                                        "the others are not verified there (two prints came "
-                                        "out blank, for a reason not yet pinned down). "
-                                        "PTOUCH_EXPERIMENTAL=1 lets it through for trying.")
-                             .arg(cfg.model) << Qt::endl;
-                return 2;
-            }
             if (wantsResolution) {
                 spec.resolution = queue.resolution(p.value(QStringLiteral("resolution")));
                 if (spec.resolution.isEmpty()) {

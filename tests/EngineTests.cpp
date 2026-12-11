@@ -597,8 +597,8 @@ void testQueueOptions()
 {
     const QueueOptions big = parseQueueOptions(QString::fromLatin1(P950Options));
 
-    // Chain printing, cut every N and the PT-P900 resolutions misprinted on the
-    // device: without the switch they are out of reach.
+    // Chain printing and cut every N misprinted on the device: without the
+    // switch they are out of reach. The resolution is not held back.
     qunsetenv("PTOUCH_EXPERIMENTAL");
     {
         Spec held;
@@ -610,9 +610,10 @@ void testQueueOptions()
                                       QStringLiteral("x.pdf"), 1, 5, big).join(QLatin1Char(' '));
         check(big.maxCutEvery() == 0 && planJobParts(5, held, big).size() == 1,
               "switched off: a run is not split");
-        check(a.contains(QStringLiteral("AutoEject=True")) && a.contains(QStringLiteral("CutLabel=0"))
-                  && !a.contains(QStringLiteral("Resolution")),
-              "switched off: no chain printing, no counter, no resolution reach lp");
+        check(a.contains(QStringLiteral("AutoEject=True")) && a.contains(QStringLiteral("CutLabel=0")),
+              "switched off: no chain printing and no counter reach lp");
+        check(a.contains(QStringLiteral("Resolution=360x720dpi")),
+              "a PT-P950NW gets the resolution it was asked for");
     }
     qputenv("PTOUCH_EXPERIMENTAL", "1");
     check(big.has(QStringLiteral("HalfCut")) && big.defaults.value(QStringLiteral("HalfCut")) == QStringLiteral("True"),
@@ -710,12 +711,7 @@ void testQueueOptions()
     check(a.contains(QStringLiteral("HalfCut=False")) && a.contains(QStringLiteral("AutoEject=False")),
           "lp: half cut off and chain printing on request");
     check(a.contains(QStringLiteral("Resolution=360x720dpi")),
-          "lp: high resolution on request, with the switch even on a PT-P900");
-    qunsetenv("PTOUCH_EXPERIMENTAL");
-    spec.model = QStringLiteral("PT-9700PC");
-    check(args(spec, 1, 2, big).contains(QStringLiteral("Resolution=360x720dpi")),
-          "lp: and without it on other models");
-    qputenv("PTOUCH_EXPERIMENTAL", "1");
+          "lp: high resolution on request");
     spec.resolution = QStringLiteral("1200dpi");
     check(!args(spec, 1, 1, big).contains(QStringLiteral("Resolution")),
           "lp: a resolution the queue does not have is not sent");

@@ -28,8 +28,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   labels on wide tape) and stacked letters — "Direction" in the interface,
   `--vertical` and `--stacked` on the command line, saved in templates.
 - The printer's own options, where its queue offers them: half cut on or off
-  (`--no-half-cut`) and, on models other than the PT-P900 series, the print
-  resolution (`--resolution`), with a "Printer" group in the interface. They are
+  (`--no-half-cut`) and the print resolution (`--resolution`), with a "Printer"
+  group in the interface. They are
   said outright on every job instead of being left to whatever the queue's
   defaults happen to be, and are saved in templates. Chain printing and a cut
   after every N labels exist behind `PTOUCH_EXPERIMENTAL=1` only: both misprinted

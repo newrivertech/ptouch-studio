@@ -330,8 +330,8 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
     check(s.halfCut && !s.chain && s.resolution.isEmpty() && s.cutEvery == 0,
           "and the label goes out with the driver's defaults");
 
-    // What misprinted on the device is not offered: chain printing, a cut
-    // every N labels, and on a PT-P900 the choice of resolution.
+    // What misprinted on the device is not offered: chain printing and a cut
+    // every N labels.
     qunsetenv("PTOUCH_EXPERIMENTAL");
     w.applyQueueOptions(big);
     check(w.m_printerGroup->isVisibleTo(&w) && w.m_halfCut->isVisibleTo(&w)
@@ -340,9 +340,8 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
           "by default: half cut and resolution, no chain printing, no cut every N");
     w.m_config.model = QStringLiteral("PT-P950NW");
     w.applyQueueOptions(big);
-    check(!w.m_resolution->isVisibleTo(&w) && w.collectSpec().resolution.isEmpty()
-              && w.m_halfCut->isVisibleTo(&w),
-          "by default: a PT-P950NW is offered no resolution, half cut stays");
+    check(w.m_resolution->isVisibleTo(&w) && w.m_resolution->count() == 3,
+          "by default: a PT-P950NW has its three resolutions to choose from");
     w.m_config.model.clear();
 
     // With the switch for trying things out, everything the queue lists.

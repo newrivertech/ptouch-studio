@@ -722,10 +722,7 @@ void MainWindow::applyQueueOptions(const QueueOptions &queue)
     const QString resolution = m_resolution->currentData().toString();
     const QString standard = queue.defaults.value(QStringLiteral("Resolution"));
     m_resolution->clear();
-    // Where another resolution is known to print blank, none is offered.
-    const QStringList resolutionChoices = resolutionChoiceWorks(m_config.model)
-                                              ? queue.resolutions() : QStringList();
-    for (const QString &value : resolutionChoices) {
+    for (const QString &value : queue.resolutions()) {
         // "360x720dpi" -> "360 × 720 dpi", with what it is for.
         QString text = value;
         text.replace(QLatin1Char('x'), QStringLiteral(" × ")).replace(QStringLiteral("dpi"),

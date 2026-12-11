@@ -93,7 +93,7 @@ struct QueueOptions {
 QueueOptions parseQueueOptions(const QString &lpoptionsOutput);
 QueueOptions queueOptions(const QString &printer);
 
-// Three things the driver offers did not hold up on a PT-P950NW (2026-12-10) and
+// Two things the driver offers did not hold up on a PT-P950NW (2026-12-10) and
 // are kept out of reach unless PTOUCH_EXPERIMENTAL=1 is set:
 //
 //   chain printing   the job that followed a chained one lost its print — four
@@ -101,12 +101,11 @@ QueueOptions queueOptions(const QString &printer);
 //   cut every N      the printer's counter takes the leader for a label (four
 //                    labels cut every two came out as 1 / 2+3 / 4), and splitting
 //                    the run into chained jobs runs into the line above
-//   resolution       on the PT-P900 series: the only two prints at 360x720 dpi
-//                    came out blank, but both followed a chained job, so that
-//                    proves nothing either way. The driver does announce media
-//                    type 0x09 for the fine and draft resolutions (ESC i z).
+//
+// The resolution choice is not among them. Two 360x720 dpi labels came out blank
+// there, but both followed a chained job; printed on its own the same label was
+// fine and of the right length.
 bool experimentalOptions();
-bool resolutionChoiceWorks(const QString &model);
 
 // A run cut after every N labels does not go out as one job. The printer's own
 // counter ("cut every") takes the blank leader at the start of a job for a
