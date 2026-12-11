@@ -268,6 +268,14 @@ series may have different printable heights; reports are welcome.
 
 Tape widths: 3.5 / 6 / 9 / 12 / 18 / 24 mm.
 
+**Heat-shrink tube** (HSe 2:1: 5.8 / 8.8 / 11.7 / 17.7 / 23.6 mm) on the PT-P900
+series: a loaded tube is recognised by the media type the printer reports — the
+width alone says "6 mm" for a 5.8 mm tube — and laid out inside its narrower
+printable strip (3.95 mm on 5.8 mm, per Brother's raster command reference). A
+tube goes out without half cut and at the standard resolution. Prepared from the
+documentation and the driver's output; not yet printed on a tube. The 3:1 tubes
+are named when loaded but not printed on, for lack of their reported widths.
+
 ## How it works
 
 The path of a label:

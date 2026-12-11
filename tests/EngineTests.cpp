@@ -105,7 +105,11 @@ Ink measurePdf(const QString &pdfPath, const QString &workDir)
 
 void testTapeTable()
 {
-    check(tapes().size() == 8, "eight tape widths known");
+    int tapeCount = 0, tubeCount = 0;
+    for (const Tape &t : tapes())
+        ++(t.tube ? tubeCount : tapeCount);
+    check(tapeCount == 8, "eight tape widths known");
+    check(tubeCount == 5, "and five heat-shrink tubes");
     check(tapeFor(12.0) != nullptr, "12 mm is a known tape width");
     check(tapeFor(13.0) == nullptr, "13 mm is not a known tape width");
     check(tapeIndex(24.0) == 6, "24 mm sits between 21 and 36 mm");
@@ -507,6 +511,63 @@ void testCableShapes()
     QTemporaryDir dir;
     const PageSize page = writePdf(dir.path() + QStringLiteral("/w.pdf"), wrap, lw);
     check(page.heightPt == int(qRound(lw.lengthPt)), "wrap: the PDF page is that long");
+}
+
+// Heat-shrink tube: recognised by its media type, narrower than tape of the
+// same nominal width. Figures from Brother's Raster Command Reference, PT-P900.
+void testTube()
+{
+    // What a PT-P950NW answers with a 5.8 mm tube loaded: "6 mm", media type 11h.
+    QByteArray frame(StatusLength, '\0');
+    frame[10] = 6;
+    frame[11] = 0x11;
+    const Status s = decodeStatus(frame);
+    check(s.ok && s.tapeMm == 6 && s.mediaCode == MediaTube2to1
+              && s.mediaType == QStringLiteral("heat-shrink tube"),
+          "tube: the status names it");
+    checkNear(s.widthMm(), 5.8, 0.001, "tube: reported as 6 mm, laid out as 5.8 mm");
+    frame[11] = 0x01;
+    checkNear(decodeStatus(frame).widthMm(), 6.0, 0.001, "tube: the same width as tape is 6 mm");
+    checkNear(loadedWidthMm(4, 0x01), 3.5, 0.001, "tube: the 3.5 mm tape is reported as 4");
+    check(loadedWidthMm(9, MediaTube2to1) == 8.8 && loadedWidthMm(24, MediaTube2to1) == 23.6,
+          "tube: the other 2:1 sizes map as well");
+    check(loadedWidthMm(6, MediaTube3to1) == 0 && loadedWidthMm(7, MediaTube2to1) == 0,
+          "tube: a size without figures is not guessed at");
+
+    Spec tube;
+    tube.model = QStringLiteral("PT-P950NW");
+    tube.tapeMm = 5.8;
+    Spec tape = tube;
+    tape.tapeMm = 6.0;
+    checkNear(tube.printablePt(), 56 / 360.0 * 72.0, 0.01, "tube: 56 dots are printable on 5.8 mm (pt)");
+    checkNear(tube.printablePt() / PtPerMm, 3.95, 0.01, "tube: that is 3.95 mm");
+    check(tube.printablePt() < tape.printablePt() && tube.pagePt() == 16,
+          "tube: less than on 6 mm tape, on a 16 pt page");
+
+    tube.text = QStringLiteral("L1");
+    const Layout l = computeLayout(tube);
+    const InkBox box = inkBox(tube, l);
+    const double pageMm = tube.pagePt() / PtPerMm;
+    check(box.any && l.warnings.isEmpty(), "tube: text is laid out without complaint");
+    check(box.top >= (pageMm - 3.95) / 2 - 0.15 && box.bottom <= (pageMm + 3.95) / 2 + 0.15,
+          "tube: and stays inside the printable strip, centred on the page");
+
+    const QueueOptions queue = parseQueueOptions(QStringLiteral(
+        "Resolution/Resolution: *360dpi 360x180dpi 360x720dpi\n"
+        "AutoCut/Auto Cut: *True False\n"
+        "AutoEject/Auto Eject: *True False\n"
+        "HalfCut/Half Cut (Crack & Peel): *True False\n"));
+    tube.resolution = QStringLiteral("360x720dpi");
+    const QString a = lpArguments(tube, PageSize{16, 60}, QStringLiteral("q"), QStringLiteral("x.pdf"),
+                                  1, 1, queue).join(QLatin1Char(' '));
+    check(a.contains(QStringLiteral("PageSize=Custom.16x60")) && a.contains(QStringLiteral("HalfCut=False"))
+              && !a.contains(QStringLiteral("Resolution")) && a.contains(QStringLiteral("AutoCut=True")),
+          "tube: sent tube-wide, without half cut, at the standard resolution, cut off");
+    tape.resolution = QStringLiteral("360x720dpi");
+    const QString b = lpArguments(tape, PageSize{17, 60}, QStringLiteral("q"), QStringLiteral("x.pdf"),
+                                  1, 1, queue).join(QLatin1Char(' '));
+    check(b.contains(QStringLiteral("HalfCut=True")) && b.contains(QStringLiteral("Resolution=360x720dpi")),
+          "tube: tape keeps its half cut and its resolution");
 }
 
 void testArtwork()
@@ -1317,6 +1378,7 @@ int main(int argc, char *argv[])
     testGlyphDetection();
     testDirection();
     testCableShapes();
+    testTube();
     testArtwork();
     testStatusDecoding();
     testPrintWatch();

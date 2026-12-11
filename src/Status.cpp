@@ -1,5 +1,7 @@
 #include "Status.h"
 
+#include "Engine.h"
+
 #include "Log.h"
 #include "Sdp.h"
 #include "Snmp.h"
@@ -40,7 +42,10 @@ const QMap<int, QString> &mediaNames()
         {0x03, QCoreApplication::translate("Printer", "non-laminated")},
         {0x04, QCoreApplication::translate("Printer", "fabric tape")},
         {0x11, QCoreApplication::translate("Printer", "heat-shrink tube")},
-        {0x17, QCoreApplication::translate("Printer", "heat-shrink tube")},
+        {0x13, QCoreApplication::translate("Printer", "FLe label")},
+        {0x14, QCoreApplication::translate("Printer", "flexible ID tape")},
+        {0x15, QCoreApplication::translate("Printer", "satin tape")},
+        {0x17, QCoreApplication::translate("Printer", "heat-shrink tube 3:1")},
         {0xFF, QCoreApplication::translate("Printer", "unknown")},
     };
     return m;
@@ -254,6 +259,11 @@ int openWithTimeout(const QByteArray &path, int flags, int timeoutMs, int *error
     return fd;
 }
 
+double Status::widthMm() const
+{
+    return loadedWidthMm(tapeMm, mediaCode);
+}
+
 Status decodeStatus(const QByteArray &d)
 {
     Status s;
@@ -266,6 +276,7 @@ Status decodeStatus(const QByteArray &d)
     const int err1 = u(8), err2 = u(9);
 
     s.tapeMm = u(10);
+    s.mediaCode = u(11);
     s.mediaType = mediaNames().value(u(11),
                                      QStringLiteral("0x%1").arg(u(11), 2, 16, QLatin1Char('0')));
     for (auto it = errorBits1().begin(); it != errorBits1().end(); ++it)

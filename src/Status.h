@@ -16,8 +16,12 @@ namespace ptouch {
 
 struct Status {
     bool ok = false;             // printer ready, tape inserted, no errors
-    int tapeMm = 0;
+    int tapeMm = 0;              // as the printer says it: whole millimetres
+    int mediaCode = 0;           // byte 11: tape, tube, …
     QString mediaType;
+    // What is loaded, as the layout knows it: 5.8 for a tube reported as 6 mm.
+    // 0 when nothing is loaded or the medium is one there are no figures for.
+    double widthMm() const;
     QStringList errors;
     // Byte 18 is the kind of reply (0 = answer to a request, 1 = print finished,
     // 2 = error, 6 = phase change), byte 19 says whether the machine is printing.

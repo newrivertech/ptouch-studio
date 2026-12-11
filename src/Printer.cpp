@@ -230,9 +230,14 @@ QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &p
         const int counter = split ? std::min(part->cutLabel, queue.maxCutLabel()) : 0;
         args << QStringLiteral("-o") << QStringLiteral("CutLabel=%1").arg(counter);
     }
+    // A tube has no backing to leave whole, and prints at the standard
+    // resolution only — the others are for laminated tape, says Brother.
+    const Tape *medium = tapeFor(spec.tapeMm);
+    const bool tube = medium && medium->tube;
     if (queue.has(QStringLiteral("HalfCut")))
-        args << QStringLiteral("-o") << QStringLiteral("HalfCut=%1").arg(flag(spec.halfCut));
-    if (!spec.resolution.isEmpty()
+        args << QStringLiteral("-o")
+             << QStringLiteral("HalfCut=%1").arg(flag(spec.halfCut && !tube));
+    if (!spec.resolution.isEmpty() && !tube
         && queue.offers(QStringLiteral("Resolution"), spec.resolution))
         args << QStringLiteral("-o") << QStringLiteral("Resolution=%1").arg(spec.resolution);
 

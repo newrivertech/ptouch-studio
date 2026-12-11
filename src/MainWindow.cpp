@@ -299,7 +299,8 @@ QWidget *MainWindow::buildControls()
     auto *tapeForm = new QFormLayout(tapeGroup);
     m_tape = new QComboBox;
     for (const Tape &t : tapes())
-        m_tape->addItem(tr("%1 mm").arg(t.widthMm, 0, 'g', 3), t.widthMm);
+        m_tape->addItem((t.tube ? tr("%1 mm heat-shrink tube") : tr("%1 mm"))
+                            .arg(t.widthMm, 0, 'g', 3), t.widthMm);
     m_tape->setCurrentIndex(3);            // 12 mm
     connect(m_tape, &QComboBox::currentIndexChanged, this, &MainWindow::tapeChanged);
     tapeForm->addRow(tr("Width"), m_tape);
@@ -1008,8 +1009,8 @@ void MainWindow::detectTape(bool quiet)
 void MainWindow::statusArrived(const Status &status)
 {
     m_status = status;
-    if (status.error.isEmpty() && status.tapeMm > 0) {
-        m_detected = status.tapeMm;
+    if (status.error.isEmpty() && status.widthMm() > 0) {
+        m_detected = status.widthMm();
         m_detectedAt.restart();
         if (!m_manualTape && tapeIndex(m_detected) >= 0
             && !qFuzzyCompare(m_tape->currentData().toDouble(), m_detected)) {

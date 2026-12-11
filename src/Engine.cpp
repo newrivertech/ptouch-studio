@@ -30,8 +30,31 @@ const QList<Tape> &tapes()
         {21.0, 60, 124, 248},
         {24.0, 68, 128, 320},
         {36.0, 102, 192, 454},
+        // Heat-shrink tube, HS 2:1. Page widths as the driver's hs-* sizes.
+        {5.8, 16, 28, 56, true},
+        {8.8, 25, 48, 96, true},
+        {11.7, 33, 66, 132, true},
+        {17.7, 50, 106, 212, true},
+        {23.6, 67, 128, 256, true},
     };
     return list;
+}
+
+double loadedWidthMm(int reportedMm, int mediaCode)
+{
+    if (mediaCode == MediaTube3to1)
+        return 0;
+    if (mediaCode == MediaTube2to1) {
+        switch (reportedMm) {
+        case 6:  return 5.8;
+        case 9:  return 8.8;
+        case 12: return 11.7;
+        case 18: return 17.7;
+        case 24: return 23.6;
+        default: return 0;
+        }
+    }
+    return reportedMm == 4 ? 3.5 : reportedMm;   // the narrowest tape is reported rounded up
 }
 
 const QList<PrinterModel> &printerModels()

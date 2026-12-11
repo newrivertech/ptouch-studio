@@ -24,6 +24,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - "List …" in the interface: type or paste the labels of a run, one per line.
 - "Insert field …" lists the counter, date, time and the columns of the loaded
   data and inserts the chosen one into the text.
+- Heat-shrink tube (HSe 2:1) on the PT-P900 series: recognised from the printer's
+  media type, laid out for its printable strip, sent without half cut. Not yet
+  tried on a tube.
 - Labels for cables: a wrap as long as the cable is round with the text repeated
   along the cable, and a flag with the text at both ends ("Shape" and the cable's
   diameter in the interface, `--cable-wrap MM` and `--flag MM`).

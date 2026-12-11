@@ -68,6 +68,8 @@ int cmdStatus(const QStringList &args)
         o[QStringLiteral("ok")] = s.ok;
         o[QStringLiteral("tape_mm")] = s.tapeMm;
         o[QStringLiteral("media_type")] = s.mediaType;
+        o[QStringLiteral("media_code")] = s.mediaCode;
+        o[QStringLiteral("width_mm")] = s.widthMm();
         o[QStringLiteral("phase")] = s.phase;
         o[QStringLiteral("status_type")] = s.statusType;
         if (!s.error.isEmpty())
@@ -81,7 +83,7 @@ int cmdStatus(const QStringList &args)
         err() << QStringLiteral("Error: ") << s.error << Qt::endl;
         return 1;
     }
-    out() << QStringLiteral("Tape   : %1 mm").arg(s.tapeMm) << Qt::endl;
+    out() << QStringLiteral("Tape   : %1 mm").arg(s.widthMm() > 0 ? s.widthMm() : s.tapeMm) << Qt::endl;
     out() << QStringLiteral("Media  : %1").arg(s.mediaType) << Qt::endl;
     out() << QStringLiteral("Status : %1")
                  .arg(s.ok ? QStringLiteral("ready")
@@ -424,8 +426,12 @@ int cmdPrint(const QStringList &args)
         width = p.value(QStringLiteral("width")).toDouble();
     } else {
         const Status s = queryStatusRetry(cfg.device, 2);
-        if (s.tapeMm > 0) {
-            width = s.tapeMm;
+        if (s.widthMm() > 0) {
+            width = s.widthMm();
+        } else if (s.tapeMm > 0) {
+            err() << QStringLiteral("Loaded: %1 mm %2 — no print area is known for it yet.")
+                         .arg(s.tapeMm).arg(s.mediaType) << Qt::endl;
+            return 1;
         } else {
             // Guessing here means printing on whatever is loaded — wrong size,
             // wasted tape. Better to stop and let the caller decide.

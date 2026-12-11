@@ -33,6 +33,7 @@ struct Tape {
     int pageWidthPt;   // page width for CUPS
     int dots180;       // printable dots on a 180 dpi head
     int dots360;       // printable dots on a 360 dpi head
+    bool tube = false; // heat-shrink tube (HSe 2:1), not tape
 };
 
 struct PrinterModel {
@@ -46,7 +47,20 @@ struct PrinterModel {
 // by Dominic Radermacher (GPL-3.0, https://dominic.familie-radermacher.ch/
 // projekte/ptouch-print/), which maintains them against real hardware. Only the
 // numbers are used here; none of its code is.
+// Tapes first, then heat-shrink tubes. A tube is listed by its real width (5.8
+// mm), which is what tells it from the tape of nearly the same size (6 mm) — the
+// printer itself reports both as "6" and says which it is with the media type.
+// Figures for the tubes: Brother's Raster Command Reference for the PT-P900
+// series, tables 2.3.2 and 2.3.5. The printable strip is centred as on tape.
 const QList<Tape> &tapes();
+
+// Media type codes of the status reply (byte 11) that matter for the layout.
+constexpr int MediaTube2to1 = 0x11;
+constexpr int MediaTube3to1 = 0x17;
+
+// The width to lay out for, from what the printer reports: whole millimetres and
+// a media type. 0 for media this program has no figures for (3:1 tubes so far).
+double loadedWidthMm(int reportedMm, int mediaCode);
 const Tape *tapeFor(double widthMm);
 int tapeIndex(double widthMm);   // position in tapes(), -1 if unknown
 
