@@ -444,6 +444,29 @@ QWidget *MainWindow::buildControls()
     connect(m_margin, &QDoubleSpinBox::valueChanged, this, &MainWindow::refresh);
     labelForm->addRow(tr("Side margin"), m_margin);
 
+    // Labels for cables take their length from the cable.
+    auto *shapeRow = new QHBoxLayout;
+    m_form = new QComboBox;
+    m_form->addItem(tr("plain"), int(Form::Plain));
+    m_form->addItem(tr("cable wrap"), int(Form::CableWrap));
+    m_form->addItem(tr("cable flag"), int(Form::Flag));
+    m_form->setToolTip(tr("Cable wrap: winds around the cable — as long as the cable is "
+                          "round, the text along the cable and repeated. Cable flag: folds "
+                          "around the cable and sticks to itself — the text at both ends, "
+                          "blank where it goes around."));
+    m_cable = new QDoubleSpinBox;
+    m_cable->setRange(0.5, 100);
+    m_cable->setDecimals(1);
+    m_cable->setValue(6.0);
+    m_cable->setPrefix(tr("Ø "));
+    m_cable->setSuffix(tr(" mm"));
+    m_cable->setToolTip(tr("Diameter of the cable"));
+    connect(m_form, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
+    connect(m_cable, &QDoubleSpinBox::valueChanged, this, &MainWindow::refresh);
+    shapeRow->addWidget(m_form, 1);
+    shapeRow->addWidget(m_cable);
+    labelForm->addRow(tr("Shape"), shapeRow);
+
     m_frame = new QCheckBox(tr("Frame"));
     m_mirror = new QCheckBox(tr("Mirror (tape read from behind)"));
     m_cut = new QCheckBox(tr("Cut automatically"));
@@ -574,6 +597,8 @@ Spec MainWindow::collectSpec() const
     s.sizePt = m_size->value();
     s.align = Align(m_align->currentData().toInt());
     s.direction = Direction(m_direction->currentData().toInt());
+    s.form = Form(m_form->currentData().toInt());
+    s.cableMm = m_cable->value();
     s.autoLength = m_autoLength->isChecked();
     s.lengthMm = m_length->value();
     s.marginMm = m_margin->value();
@@ -606,6 +631,7 @@ void MainWindow::refresh()
     const Spec pattern = collectSpec();
     m_size->setEnabled(!pattern.autoSize);
     m_length->setEnabled(!pattern.autoLength);
+    m_cable->setEnabled(pattern.form != Form::Plain);
     m_cutEvery->setEnabled(pattern.autocut);
     m_chain->setEnabled(pattern.autocut);
 
@@ -1231,6 +1257,8 @@ void MainWindow::saveTemplate()
     settings.setValue(QStringLiteral("sizePt"), s.sizePt);
     settings.setValue(QStringLiteral("align"), int(s.align));
     settings.setValue(QStringLiteral("direction"), int(s.direction));
+    settings.setValue(QStringLiteral("form"), int(s.form));
+    settings.setValue(QStringLiteral("cableMm"), s.cableMm);
     settings.setValue(QStringLiteral("autoLength"), s.autoLength);
     settings.setValue(QStringLiteral("lengthMm"), s.lengthMm);
     settings.setValue(QStringLiteral("marginMm"), s.marginMm);
@@ -1269,6 +1297,8 @@ void MainWindow::loadTemplate()
     s.align = Align(settings.value(QStringLiteral("align"), int(s.align)).toInt());
     s.direction = Direction(std::clamp(
         settings.value(QStringLiteral("direction"), int(s.direction)).toInt(), 0, 2));
+    s.form = Form(std::clamp(settings.value(QStringLiteral("form"), int(s.form)).toInt(), 0, 2));
+    s.cableMm = settings.value(QStringLiteral("cableMm"), s.cableMm).toDouble();
     s.autoLength = settings.value(QStringLiteral("autoLength"), s.autoLength).toBool();
     s.lengthMm = settings.value(QStringLiteral("lengthMm"), s.lengthMm).toDouble();
     s.marginMm = settings.value(QStringLiteral("marginMm"), s.marginMm).toDouble();
@@ -1323,6 +1353,8 @@ void MainWindow::applySpec(const Spec &spec)
     m_size->setValue(spec.sizePt);
     m_align->setCurrentIndex(m_align->findData(int(spec.align)));
     m_direction->setCurrentIndex(std::max(0, m_direction->findData(int(spec.direction))));
+    m_form->setCurrentIndex(std::max(0, m_form->findData(int(spec.form))));
+    m_cable->setValue(spec.cableMm);
     m_autoLength->setChecked(spec.autoLength);
     m_length->setValue(spec.lengthMm);
     m_margin->setValue(spec.marginMm);
@@ -1470,6 +1502,8 @@ void MainWindow::storeSettings() const
     s.setValue(QStringLiteral("size"), m_size->value());
     s.setValue(QStringLiteral("align"), m_align->currentIndex());
     s.setValue(QStringLiteral("direction"), m_direction->currentIndex());
+    s.setValue(QStringLiteral("form"), m_form->currentIndex());
+    s.setValue(QStringLiteral("cableMm"), m_cable->value());
     s.setValue(QStringLiteral("autoLength"), m_autoLength->isChecked());
     s.setValue(QStringLiteral("length"), m_length->value());
     s.setValue(QStringLiteral("margin"), m_margin->value());
@@ -1495,6 +1529,8 @@ void MainWindow::restoreSettings()
     m_size->setValue(s.value(QStringLiteral("size"), 20.0).toDouble());
     m_align->setCurrentIndex(s.value(QStringLiteral("align"), 1).toInt());
     m_direction->setCurrentIndex(std::clamp(s.value(QStringLiteral("direction"), 0).toInt(), 0, 2));
+    m_form->setCurrentIndex(std::clamp(s.value(QStringLiteral("form"), 0).toInt(), 0, 2));
+    m_cable->setValue(s.value(QStringLiteral("cableMm"), 6.0).toDouble());
     m_autoLength->setChecked(s.value(QStringLiteral("autoLength"), true).toBool());
     m_length->setValue(s.value(QStringLiteral("length"), 50.0).toDouble());
     m_margin->setValue(s.value(QStringLiteral("margin"), 3.0).toDouble());

@@ -21,6 +21,7 @@
 #include <QComboBox>
 #include <QGroupBox>
 #include <QDialog>
+#include <QDoubleSpinBox>
 #include <QEventLoop>
 #include <QLabel>
 #include <QMenu>
@@ -33,6 +34,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include <cmath>
 #include <cstdio>
 
 namespace ptouch {
@@ -85,6 +87,7 @@ struct MainWindowTest {
     static void cancel(MainWindow &w);
     static void printerOptions(MainWindow &w, const QString &shot);
     static void direction(MainWindow &w, const QString &shot);
+    static void cableShapes(MainWindow &w, const QString &shot);
 };
 
 void MainWindowTest::listOfLabels(MainWindow &w)
@@ -417,6 +420,40 @@ void MainWindowTest::direction(MainWindow &w, const QString &shot)
     w.m_direction->setCurrentIndex(0);
 }
 
+void MainWindowTest::cableShapes(MainWindow &w, const QString &shot)
+{
+    w.clearData();
+    w.m_text->setPlainText(QStringLiteral("SW-07"));
+    w.m_direction->setCurrentIndex(0);
+    w.m_form->setCurrentIndex(w.m_form->findData(int(Form::Plain)));
+    check(!w.m_cable->isEnabled(), "Shape: a plain label asks for no cable");
+    const double plain = w.m_layout.lengthPt;
+
+    w.m_form->setCurrentIndex(w.m_form->findData(int(Form::Flag)));
+    w.m_cable->setValue(10.0);
+    check(w.m_cable->isEnabled()
+              && std::abs(w.m_layout.lengthPt - (2 * plain + M_PI * 10.0 * PtPerMm)) < 0.5
+              && w.m_batch.specs.value(0).form == Form::Flag,
+          "Shape: a flag is two labels and the cable's circumference long");
+    if (!shot.isEmpty()) {
+        QApplication::processEvents();
+        w.grab().save(shot);
+    }
+
+    w.m_form->setCurrentIndex(w.m_form->findData(int(Form::CableWrap)));
+    check(std::abs(w.m_layout.lengthPt - M_PI * 10.0 * PtPerMm) < 0.5
+              && w.m_layout.sectionOffsets.size() >= 1,
+          "Shape: a wrap is as long as the cable is round");
+    w.m_cable->setValue(20.0);
+    check(std::abs(w.m_layout.lengthPt - M_PI * 20.0 * PtPerMm) < 0.5,
+          "Shape: and follows the diameter");
+
+    w.applySpec(w.collectSpec());
+    check(w.m_form->currentData().toInt() == int(Form::CableWrap) && w.m_cable->value() == 20.0,
+          "Shape: survives being applied from a template");
+    w.m_form->setCurrentIndex(0);
+}
+
 } // namespace ptouch
 
 int main(int argc, char *argv[])
@@ -455,6 +492,7 @@ int main(int argc, char *argv[])
     MainWindowTest::cancel(window);
     MainWindowTest::printerOptions(window, argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString());
     MainWindowTest::direction(window, argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString());
+    MainWindowTest::cableShapes(window, argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString());
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;

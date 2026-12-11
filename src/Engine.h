@@ -76,6 +76,16 @@ enum class Align { Left, Center, Right };
 //            Across with every letter on a line of its own
 enum class Direction { Along, Across, Stacked };
 
+// The shape of the label as a whole.
+//   Plain      one block of text, with its artwork
+//   CableWrap  wound around a cable: the label is as long as the cable is round,
+//              the text runs across the tape — along the cable — and repeats as
+//              often as it fits, so it can be read from any side
+//   Flag       folded around a cable and stuck to itself: the text at both ends,
+//              the cable's circumference blank between them
+// A fixed length is the length of the whole label in every shape.
+enum class Form { Plain, CableWrap, Flag };
+
 struct Spec {
     QString text = QStringLiteral("Example");
     double tapeMm = 12.0;
@@ -114,6 +124,8 @@ struct Spec {
     CodeType codeType = CodeType::None;
     QString codeData;
     Side artworkSide = Side::Left;
+    Form form = Form::Plain;
+    double cableMm = 6.0;   // diameter of the cable, for the two cable shapes
     Direction direction = Direction::Along;
     bool across() const { return direction != Direction::Along; }
 
@@ -141,6 +153,10 @@ struct Layout {
     double firstBaseline = 0;  // tape edge -> baseline of the first line
     double textWidth = 0;      // longest line, in reading direction
     double blockLength = 0;    // what the text takes of the tape's length
+    // The cable shapes draw one section several times: where each starts, and
+    // how long it is. Empty for a plain label.
+    QList<double> sectionOffsets;
+    double sectionPt = 0;
     QList<double> lineWidths;
     bool overflow = false;
     QStringList warnings;

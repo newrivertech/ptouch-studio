@@ -14,6 +14,7 @@
 #include <QTextLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace ptouch {
 
@@ -275,7 +276,7 @@ Measurement measure(const Spec &spec, double sizePt)
 
 } // namespace
 
-Layout computeLayout(const Spec &spec)
+static Layout plainLayout(const Spec &spec)
 {
     const double margin = spec.marginMm * PtPerMm;
     const double safeHeight = spec.printablePt();
@@ -387,7 +388,7 @@ Layout computeLayout(const Spec &spec)
     return layout;
 }
 
-void render(QPainter &painter, const Spec &spec, const Layout &layout)
+static void renderPlain(QPainter &painter, const Spec &spec, const Layout &layout)
 {
     const double margin = spec.marginMm * PtPerMm;
     const double safeTop = (spec.pagePt() - spec.printablePt()) / 2;
@@ -515,6 +516,97 @@ QImage renderToImage(const Spec &spec, const Layout &layout, int dpi)
             line[x] = curve[line[x]];
     }
     return grey;
+}
+
+// The plain label one section of a cable shape is: what is drawn at each offset.
+static Spec sectionSpec(const Spec &spec, double sectionPt)
+{
+    Spec section = spec;
+    section.form = Form::Plain;
+    section.autoLength = false;
+    section.lengthMm = sectionPt / PtPerMm;
+    if (spec.form == Form::CableWrap) {
+        // Along the cable is across the tape; and between two repeats one margin
+        // is enough, so each brings half of it.
+        if (section.direction == Direction::Along)
+            section.direction = Direction::Across;
+        section.marginMm = spec.marginMm / 2;
+    }
+    return section;
+}
+
+static Layout cableLayout(const Spec &spec)
+{
+    const double round = M_PI * std::max(0.0, spec.cableMm) * PtPerMm;
+    Layout layout;
+    double total = 0;
+    double section = 0;
+    QList<double> offsets;
+
+    if (spec.form == Form::CableWrap) {
+        total = spec.autoLength ? std::max(round, 8 * PtPerMm) : spec.lengthMm * PtPerMm;
+        // How long is one repeat at the size that spans the tape?
+        Spec probe = sectionSpec(spec, total);
+        probe.autoLength = true;
+        const Layout once = plainLayout(probe);
+        const double need = once.blockLength + 2 * probe.marginMm * PtPerMm;
+        const int repeats = std::max(1, int(std::floor(total / std::max(need, 1.0) + 1e-6)));
+        section = total / repeats;
+        // With a single repeat that is too long, the fixed length shrinks it.
+        layout = plainLayout(sectionSpec(spec, section));
+        for (int i = 0; i < repeats; ++i)
+            offsets << i * section;
+    } else {
+        if (spec.autoLength) {
+            Spec flag = spec;
+            flag.form = Form::Plain;
+            layout = plainLayout(flag);
+            section = layout.lengthPt;
+            total = 2 * section + round;
+        } else {
+            total = spec.lengthMm * PtPerMm;
+            const double room = (total - round) / 2;
+            section = std::max(room, 4 * PtPerMm);
+            layout = plainLayout(sectionSpec(spec, section));
+            if (room < 4 * PtPerMm) {
+                layout.overflow = true;
+                layout.warnings << QCoreApplication::translate("Label",
+                                       "A cable of %1 mm takes %2 mm of the label — too little "
+                                       "is left for the two flags")
+                                       .arg(spec.cableMm, 0, 'f', 1)
+                                       .arg(round / PtPerMm, 0, 'f', 0);
+            }
+        }
+        offsets << 0.0 << section + round;
+    }
+
+    layout.sectionPt = section;
+    layout.sectionOffsets = offsets;
+    layout.lengthPt = total;
+    return layout;
+}
+
+Layout computeLayout(const Spec &spec)
+{
+    return spec.form == Form::Plain ? plainLayout(spec) : cableLayout(spec);
+}
+
+void render(QPainter &painter, const Spec &spec, const Layout &layout)
+{
+    if (layout.sectionOffsets.isEmpty()) {
+        renderPlain(painter, spec, layout);
+        return;
+    }
+    const Spec section = sectionSpec(spec, layout.sectionPt);
+    Layout one = layout;
+    one.lengthPt = layout.sectionPt;
+    one.sectionOffsets.clear();
+    for (const double offset : layout.sectionOffsets) {
+        painter.save();
+        painter.translate(offset, 0);
+        renderPlain(painter, section, one);
+        painter.restore();
+    }
 }
 
 void paintLabel(QPainter &painter, const Spec &spec, const Layout &layout, int dpi)

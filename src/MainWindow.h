@@ -113,6 +113,8 @@ private:
     QDoubleSpinBox *m_size = nullptr;
     QComboBox *m_align = nullptr;
     QComboBox *m_direction = nullptr;
+    QComboBox *m_form = nullptr;
+    QDoubleSpinBox *m_cable = nullptr;
     QDoubleSpinBox *m_lineSpacing = nullptr;
     QCheckBox *m_autoLength = nullptr;
     QDoubleSpinBox *m_length = nullptr;

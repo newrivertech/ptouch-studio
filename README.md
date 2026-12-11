@@ -209,6 +209,16 @@ automatic size the widest letter fills the tape, which makes long labels on wide
 tape — set a size to keep them short. On the command line: `--vertical` and
 `--stacked`.
 
+**Labels for cables.** *Shape* in the label group, with the cable's diameter
+beside it, makes two kinds. A **cable wrap** winds around the cable: it is as long
+as the cable is round, the text runs along the cable and repeats as often as it
+fits, so it can be read from any side; around a thin cable it appears once and
+shrinks to fit. A **cable flag** folds around the cable and sticks to itself: the
+text at both ends, the cable's circumference blank between them. A fixed length
+is the length of the whole label, so the labels of a run still share one. On the
+command line: `--cable-wrap 6` and `--flag 6`, the number being the diameter in
+millimetres. Checked as PDFs, not yet on a cable.
+
 **Cutting.** Under **Run of labels**, *Cut* decides where a run is severed: once
 at its end, or after every label (`--cut-each`). The **Printer** group appears
 when the queue offers more: *Half cut* scores the tape but not its backing

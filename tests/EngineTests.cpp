@@ -380,6 +380,135 @@ void testDirection()
           "across: the PDF page is the tape wide and the short label long");
 }
 
+// The stretches of a rendered label that carry ink, along the tape, in mm.
+// Gaps narrower than `joinMm` do not split a stretch (the space between letters).
+QList<QPair<double, double>> inkRuns(const Spec &spec, const Layout &layout, double joinMm)
+{
+    const int dpi = 360;
+    const QImage image = renderToImage(spec, layout, dpi);
+    const double mm = 25.4 / dpi;
+    QList<QPair<double, double>> runs;
+    int start = -1, last = -1;
+    for (int x = 0; x < image.width(); ++x) {
+        bool dark = false;
+        for (int y = 0; y < image.height() && !dark; ++y)
+            dark = qGray(image.pixel(x, y)) < 128;
+        if (!dark)
+            continue;
+        if (start >= 0 && (x - last) * mm > joinMm) {
+            runs << qMakePair(start * mm, (last + 1) * mm);
+            start = -1;
+        }
+        if (start < 0)
+            start = x;
+        last = x;
+    }
+    if (start >= 0)
+        runs << qMakePair(start * mm, (last + 1) * mm);
+    return runs;
+}
+
+// One repeat of a wrap label on its own: the plain label a section is.
+Spec sectionSpecForTest(const Spec &wrap, const Layout &layout)
+{
+    Spec s = wrap;
+    s.form = Form::Plain;
+    s.direction = Direction::Across;
+    s.marginMm = wrap.marginMm / 2;
+    s.autoLength = false;
+    s.lengthMm = layout.sectionPt / PtPerMm;
+    return s;
+}
+Layout sectionLayoutForTest(const Layout &layout)
+{
+    Layout one = layout;
+    one.lengthPt = layout.sectionPt;
+    one.sectionOffsets.clear();
+    return one;
+}
+
+void testCableShapes()
+{
+    Spec plain;
+    plain.model = QStringLiteral("PT-P950NW");
+    plain.tapeMm = 12.0;
+    plain.autoSize = false;
+    plain.sizePt = 10;
+    plain.text = QStringLiteral("SW-07");
+    const Layout lp = computeLayout(plain);
+    const double plainMm = lp.lengthPt / PtPerMm;
+
+    // Flag: the text at both ends, the cable's circumference blank between.
+    Spec flag = plain;
+    flag.form = Form::Flag;
+    flag.cableMm = 6.0;
+    const double roundMm = M_PI * 6.0;
+    const Layout lf = computeLayout(flag);
+    checkNear(lf.lengthPt / PtPerMm, 2 * plainMm + roundMm, 0.1,
+              "flag: two labels and the cable's circumference long (mm)");
+    auto runs = inkRuns(flag, lf, 3.0);
+    check(runs.size() == 2, "flag: the text is printed twice");
+    if (runs.size() == 2) {
+        checkNear(runs.at(1).first - runs.at(0).first, plainMm + roundMm, 0.15,
+                  "flag: the second one flag and one circumference further on (mm)");
+        checkNear(runs.at(1).first - runs.at(0).second, roundMm + 2 * flag.marginMm, 0.6,
+                  "flag: blank between them for the cable and the two margins (mm)");
+        checkNear(runs.at(0).second - runs.at(0).first, runs.at(1).second - runs.at(1).first, 0.1,
+                  "flag: both the same (mm)");
+    }
+    check(lf.warnings.isEmpty() && !lf.overflow, "flag: without complaint");
+
+    // In a run every label has the longest one's length: the flags grow, the
+    // part around the cable stays what the cable needs.
+    Spec field = flag;
+    field.text = QStringLiteral("{label}");
+    const Batch batch = buildBatch(field, parseList(QStringLiteral("A\nSWITCH-0042")), RunOptions());
+    check(batch.size() == 2 && batch.errors.isEmpty()
+              && std::abs(batch.layouts.at(0).lengthPt - batch.layouts.at(1).lengthPt) < 0.01,
+          "flag: the labels of a run share one length");
+    runs = inkRuns(batch.specs.at(0), batch.layouts.at(0), 3.0);
+    check(runs.size() == 2 && !batch.layouts.at(0).overflow,
+          "flag: and the short one is still a flag with its text twice");
+    Spec cramped = flag;
+    cramped.autoLength = false;
+    cramped.lengthMm = 20;
+    check(computeLayout(cramped).overflow && !computeLayout(cramped).warnings.isEmpty(),
+          "flag: a fixed length the cable alone uses up is said to be too short");
+
+    // Wrap: as long as the cable is round, the text across the tape, repeated.
+    Spec wrap = plain;
+    wrap.form = Form::CableWrap;
+    wrap.autoSize = true;
+    wrap.cableMm = 20.0;
+    const Layout lw = computeLayout(wrap);
+    checkNear(lw.lengthPt / PtPerMm, M_PI * 20.0, 0.05, "wrap: as long as the cable is round (mm)");
+    check(lw.sectionOffsets.size() >= 3, "wrap: the text repeats around a thick cable");
+    runs = inkRuns(wrap, lw, 0.5);
+    check(runs.size() == lw.sectionOffsets.size(), "wrap: every repeat is printed");
+    if (runs.size() >= 2) {
+        checkNear(runs.at(1).first - runs.at(0).first, lw.sectionPt / PtPerMm, 0.1,
+                  "wrap: evenly spaced (mm)");
+        checkNear(runs.at(0).first, lw.lengthPt / PtPerMm - runs.last().second, 0.3,
+                  "wrap: with the same room at both ends (mm)");
+    }
+    const InkBox one = inkBox(sectionSpecForTest(wrap, lw), sectionLayoutForTest(lw));
+    check(one.any && one.across() > 2 * one.along(), "wrap: the text runs across the tape, along the cable");
+    check(lw.warnings.isEmpty() && !lw.overflow, "wrap: without complaint");
+
+    // A thin cable: one repeat, shrunk until it fits around.
+    Spec thin = wrap;
+    thin.cableMm = 3.0;
+    thin.text = QStringLiteral("L1\nL2\nL3");
+    const Layout lt = computeLayout(thin);
+    check(lt.sectionOffsets.size() == 1 && !lt.overflow && lt.sizePt < lw.sizePt,
+          "wrap: around a thin cable the text appears once, smaller");
+    checkNear(lt.lengthPt / PtPerMm, M_PI * 3.0, 0.05, "wrap: and the label is still the cable's circumference (mm)");
+
+    QTemporaryDir dir;
+    const PageSize page = writePdf(dir.path() + QStringLiteral("/w.pdf"), wrap, lw);
+    check(page.heightPt == int(qRound(lw.lengthPt)), "wrap: the PDF page is that long");
+}
+
 void testArtwork()
 {
     // A barcode has to be sized by module width, not by available space: below
@@ -1187,6 +1316,7 @@ int main(int argc, char *argv[])
     testPdfGeometry(dir.path());
     testGlyphDetection();
     testDirection();
+    testCableShapes();
     testArtwork();
     testStatusDecoding();
     testPrintWatch();

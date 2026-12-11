@@ -24,6 +24,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - "List …" in the interface: type or paste the labels of a run, one per line.
 - "Insert field …" lists the counter, date, time and the columns of the loaded
   data and inserts the chosen one into the text.
+- Labels for cables: a wrap as long as the cable is round with the text repeated
+  along the cable, and a flag with the text at both ends ("Shape" and the cable's
+  diameter in the interface, `--cable-wrap MM` and `--flag MM`).
 - Text direction: across the tape (the text turned a quarter turn, for short
   labels on wide tape) and stacked letters — "Direction" in the interface,
   `--vertical` and `--stacked` on the command line, saved in templates.

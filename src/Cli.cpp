@@ -125,6 +125,13 @@ Text direction:
                     binder spines, cable ends, wide tape. Top towards the start
   --stacked         the letters upright, one below the other along the tape
 
+Cable labels (give the cable's diameter in mm):
+  --cable-wrap 6    winds around the cable: as long as the cable is round
+                    (19 mm here), the text along the cable and repeated as
+                    often as it fits, to be read from any side
+  --flag 6          folds around the cable and sticks to itself: the text at
+                    both ends, the cable's circumference blank between them
+
 Cutting and resolution (what the printer's queue offers; lpoptions -l lists it):
   --no-cut          no cut at all, not even at the end: the label stays in the
                     printer (feed-and-cut button). Like chain printing below,
@@ -181,6 +188,14 @@ int cmdPrint(const QStringList &args)
                                 "tape: a short label on wide tape")});
     p.addOption({QStringLiteral("stacked"),
                  QStringLiteral("letters upright one below the other along the tape")});
+    p.addOption({QStringLiteral("cable-wrap"),
+                 QStringLiteral("a label to wind around a cable of this diameter: as long "
+                                "as the cable is round, the text along the cable, repeated"),
+                 QStringLiteral("mm")});
+    p.addOption({QStringLiteral("flag"),
+                 QStringLiteral("a flag to fold around a cable of this diameter: the text "
+                                "at both ends, blank where it goes around the cable"),
+                 QStringLiteral("mm")});
     p.addOption({QStringLiteral("no-cut"), QStringLiteral("do not cut automatically")});
     p.addOption({QStringLiteral("image"), QStringLiteral("picture to place beside the text"),
                  QStringLiteral("file")});
@@ -259,6 +274,22 @@ int cmdPrint(const QStringList &args)
     if (p.isSet(QStringLiteral("vertical")) && p.isSet(QStringLiteral("stacked"))) {
         err() << QStringLiteral("--vertical and --stacked do not go together.") << Qt::endl;
         return 2;
+    }
+    if (p.isSet(QStringLiteral("cable-wrap")) && p.isSet(QStringLiteral("flag"))) {
+        err() << QStringLiteral("--cable-wrap and --flag do not go together.") << Qt::endl;
+        return 2;
+    }
+    for (const QString &shape : {QStringLiteral("cable-wrap"), QStringLiteral("flag")}) {
+        if (!p.isSet(shape))
+            continue;
+        bool number = false;
+        spec.cableMm = p.value(shape).toDouble(&number);
+        if (!number || spec.cableMm < 0.5 || spec.cableMm > 100) {
+            err() << QStringLiteral("--%1 takes the cable's diameter in mm, 0.5 to 100.").arg(shape)
+                  << Qt::endl;
+            return 2;
+        }
+        spec.form = shape == QLatin1String("flag") ? Form::Flag : Form::CableWrap;
     }
     if (p.isSet(QStringLiteral("vertical")))
         spec.direction = Direction::Across;
