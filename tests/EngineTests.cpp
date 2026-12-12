@@ -148,6 +148,33 @@ void testAutoSizeFillsTape()
     }
 }
 
+void testFrameLeavesRoomForText()
+{
+    // The frame is drawn inside the printable strip. Text sized to fill that
+    // strip ran into it: on a 5.8 mm tube the frame took a third of the height
+    // and cut the letters off (seen on the device, 2026-12-12).
+    for (const double width : {5.8, 12.0, 24.0}) {
+        Spec plain;
+        plain.model = QStringLiteral("PT-P950NW");
+        plain.tapeMm = width;
+        plain.text = QStringLiteral("B4");
+        Spec framed = plain;
+        framed.frame = true;
+        const Layout lp = computeLayout(plain);
+        const Layout lf = computeLayout(framed);
+        checkNear(lf.inkHeight, framed.printablePt() - 2 * FrameSpacePt, 0.6,
+                  QStringLiteral("%1 mm framed: text fills the height inside the frame").arg(width));
+        check(lf.sizePt < lp.sizePt,
+              QStringLiteral("%1 mm framed: smaller than without a frame").arg(width));
+        check(lf.warnings.isEmpty(), QStringLiteral("%1 mm framed: no warning").arg(width));
+        // "B4" has no descenders: its ink reaches from the baseline upwards.
+        const double top = (framed.pagePt() - framed.printablePt()) / 2;
+        const double textTop = lf.firstBaseline - lf.inkHeight;
+        check(textTop >= top + FrameSpacePt - 0.6,
+              QStringLiteral("%1 mm framed: text starts below the frame line").arg(width));
+    }
+}
+
 void testMultiLineShrinks()
 {
     Spec one, two;
@@ -1371,6 +1398,7 @@ int main(int argc, char *argv[])
     QTemporaryDir dir;
     testTapeTable();
     testAutoSizeFillsTape();
+    testFrameLeavesRoomForText();
     testMultiLineShrinks();
     testFixedLength();
     testOverflowDetected();

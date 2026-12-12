@@ -24,6 +24,13 @@ constexpr double PtPerMm = 72.0 / 25.4;
 // by a factor of DPI/72. One unit = 1/UnitsPerPt point.
 constexpr int UnitsPerPt = 10;
 
+// The frame: a line FramePenPt thick, its middle FrameInsetPt inside the
+// printable strip. Text keeps FrameSpacePt clear of the strip's edge on either
+// side — the line and a little air — or it would run into the frame.
+constexpr double FrameInsetPt = 1.0;
+constexpr double FramePenPt = 1.2;
+constexpr double FrameSpacePt = FrameInsetPt + FramePenPt / 2 + 0.5;
+
 // Resolution assumed when no model is known — nearly every P-touch prints at 180 dpi.
 constexpr int HeadDpiDefault = 180;
 

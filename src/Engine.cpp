@@ -303,6 +303,8 @@ static Layout plainLayout(const Spec &spec)
 {
     const double margin = spec.marginMm * PtPerMm;
     const double safeHeight = spec.printablePt();
+    // What the text may fill: inside a frame, the strip less the frame.
+    const double textHeight = std::max(1.0, safeHeight - (spec.frame ? 2 * FrameSpacePt : 0.0));
 
     Layout layout;
 
@@ -359,7 +361,7 @@ static Layout plainLayout(const Spec &spec)
             const double mid = (lo + hi) / 2;
             const Measurement m = measure(spec, mid);
             // Turned across the tape, the block's width and height swap roles.
-            bool fits = (spec.across() ? m.textWidth : m.inkHeight) <= safeHeight;
+            bool fits = (spec.across() ? m.textWidth : m.inkHeight) <= textHeight;
             if (fits && !spec.autoLength) {
                 const double usable = std::max(1.0, spec.lengthMm * PtPerMm
                                                         - 2 * margin - artworkSpace);
@@ -377,12 +379,12 @@ static Layout plainLayout(const Spec &spec)
     const Measurement m = measure(spec, size);
     const double crossing = spec.across() ? m.textWidth : m.inkHeight;   // across the tape
     const double running = spec.across() ? m.inkHeight : m.textWidth;    // along it
-    if (crossing > safeHeight + 0.5) {
+    if (crossing > textHeight + 0.5) {
         layout.warnings << (spec.across()
                                 ? QCoreApplication::translate("Label", "Text is %1 mm wide, only %2 mm are printable")
                                 : QCoreApplication::translate("Label", "Text is %1 mm tall, only %2 mm are printable"))
                                .arg(crossing / PtPerMm, 0, 'f', 1)
-                               .arg(safeHeight / PtPerMm, 0, 'f', 1);
+                               .arg(textHeight / PtPerMm, 0, 'f', 1);
     }
 
     const double length = spec.autoLength
@@ -446,9 +448,9 @@ static void renderPlain(QPainter &painter, const Spec &spec, const Layout &layou
     }
 
     if (spec.frame) {
-        const double inset = 1.0;
+        const double inset = FrameInsetPt;
         painter.save();
-        painter.setPen(QPen(Qt::black, 1.2));
+        painter.setPen(QPen(Qt::black, FramePenPt));
         painter.setBrush(Qt::NoBrush);
         painter.drawRect(QRectF(inset, safeTop + inset,
                                 layout.lengthPt - 2 * inset,
