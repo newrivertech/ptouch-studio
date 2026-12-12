@@ -92,6 +92,7 @@ private:
     // dark desktop; set through the palette and renewed when the theme changes.
     enum class Tone { Plain, Good, Caution, Bad };
     void setTone(QLabel *label, Tone tone);
+    void updatePreviewColours();    // the cassette's, or the ones picked by hand
     void updateCaption();           // the line under the preview: size and tape use
     QString printButtonText() const;
     void confirmAndPrint();
@@ -123,6 +124,8 @@ private:
     QPushButton *m_fieldButton = nullptr;
     QComboBox *m_tape = nullptr;
     QLabel *m_tapeStatus = nullptr;
+    QComboBox *m_tapeColour = nullptr;   // for the preview: as reported, or picked
+    QComboBox *m_inkColour = nullptr;
     QPushButton *m_adopt = nullptr;
     QFontComboBox *m_font = nullptr;
     QCheckBox *m_bold = nullptr;

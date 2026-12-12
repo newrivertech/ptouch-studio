@@ -49,6 +49,7 @@
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace ptouch {
@@ -88,6 +89,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto *right = new QVBoxLayout(rightPane);
     m_preview = new PreviewWidget;
     right->addWidget(m_preview, 1);
+    // A click on a label of the run makes it the one on show.
+    connect(m_preview, &PreviewWidget::labelClicked, this,
+            [this](int index) { m_previewIndex->setValue(index + 1); });
 
     // What the picture cannot say: the label's size, and what the job takes
     // off the cassette. A label, not painted text, so it can be selected.
@@ -97,7 +101,28 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_caption->setTextInteractionFlags(Qt::TextSelectableByMouse);
     right->addWidget(m_caption);
 
-    // A run has many labels and the preview one: which, is chosen below it.
+    // How close to look, and - for a run - which label is the one on show.
+    auto *previewBar = new QHBoxLayout;
+    struct ZoomButton {
+        QString text, tip;
+        void (PreviewWidget::*slot)();
+    };
+    const ZoomButton zoomButtons[] = {
+        {tr("Fit"), tr("The whole strip, as large as the window allows"), &PreviewWidget::zoomFit},
+        {tr("1:1"), tr("As large as the tape is (as near as the screen's own figures allow)"),
+         &PreviewWidget::zoomActual},
+        {tr("−"), tr("Smaller (Ctrl + mouse wheel)"), &PreviewWidget::zoomOut},
+        {tr("+"), tr("Larger (Ctrl + mouse wheel)"), &PreviewWidget::zoomIn},
+    };
+    for (const ZoomButton &z : zoomButtons) {
+        auto *b = new QToolButton;
+        b->setText(z.text);
+        b->setToolTip(z.tip);
+        b->setAutoRaise(true);
+        connect(b, &QToolButton::clicked, m_preview, z.slot);
+        previewBar->addWidget(b);
+    }
+    previewBar->addStretch(1);
     m_previewNav = new QWidget;
     auto *nav = new QHBoxLayout(m_previewNav);
     nav->setContentsMargins(0, 0, 0, 0);
@@ -105,12 +130,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_previewIndex->setRange(1, 1);
     m_previewIndex->setEnabled(false);
     connect(m_previewIndex, &QSpinBox::valueChanged, this, &MainWindow::refresh);
-    nav->addStretch(1);
     nav->addWidget(new QLabel(tr("Preview label")));
     nav->addWidget(m_previewIndex);
-    nav->addStretch(1);
     m_previewNav->setVisible(false);
-    right->addWidget(m_previewNav);
+    previewBar->addWidget(m_previewNav);
+    right->addLayout(previewBar);
 
     // The rows of an imported table or a typed list: which of them are printed,
     // and what they say. Edits stay in the window; the file is not touched.
@@ -379,6 +403,39 @@ QGroupBox *MainWindow::buildTapeGroup()
     m_tapeStatus = new QLabel(tr("Looking for the printer …"));
     m_tapeStatus->setWordWrap(true);
     tapeForm->addRow(m_tapeStatus);
+
+    // The picture's colours. The printer says what the cassette holds - but a
+    // tube is "white" to it whatever its colour, and it says nothing while it
+    // is off; so both can be picked by hand.
+    auto *colours = new QHBoxLayout;
+    m_tapeColour = new QComboBox;
+    m_tapeColour->addItem(tr("As the printer says"), 0);
+    const QPair<QString, int> tapeChoices[] = {
+        {tr("White"), 0x01}, {tr("Yellow"), 0x06}, {tr("Clear"), 0x03}, {tr("Red"), 0x04},
+        {tr("Blue"), 0x05}, {tr("Green"), 0x07}, {tr("Black"), 0x08}, {tr("Silver"), 0x22},
+        {tr("Gold"), 0x23}};
+    for (const auto &c : tapeChoices)
+        m_tapeColour->addItem(c.first, c.second);
+    m_inkColour = new QComboBox;
+    m_inkColour->addItem(tr("As the printer says"), 0);
+    const QPair<QString, int> inkChoices[] = {
+        {tr("Black text"), 0x08}, {tr("White text"), 0x01}, {tr("Red text"), 0x04},
+        {tr("Blue text"), 0x05}, {tr("Gold text"), 0x0a}};
+    for (const auto &c : inkChoices)
+        m_inkColour->addItem(c.first, c.second);
+    m_tapeColour->setToolTip(tr("Colour of the tape in the preview. It changes nothing "
+                                "about the print."));
+    m_inkColour->setToolTip(tr("Colour of the text in the preview. It changes nothing "
+                               "about the print."));
+    for (QComboBox *c : {m_tapeColour, m_inkColour}) {
+        connect(c, &QComboBox::currentIndexChanged, this, [this] {
+            updatePreviewColours();
+            if (!m_building)
+                storeSettings();
+        });
+        colours->addWidget(c, 1);
+    }
+    tapeForm->addRow(tr("Colours"), colours);
 
     m_adopt = new QPushButton;
     m_adopt->hide();
@@ -780,7 +837,15 @@ void MainWindow::refresh()
     m_layout = m_batch.layouts.value(shown);
 
     m_warning->setText((m_batch.errors + m_batch.warnings).join(tr("  ·  ")));
-    m_preview->setLabel(m_spec, m_layout);
+    if (m_batch.specs.isEmpty()) {
+        // Nothing to print (an error, no row ticked): show the text as it stands.
+        Batch plain;
+        plain.specs << pattern;
+        plain.layouts << computeLayout(pattern);
+        m_preview->setJob(plain, 0);
+    } else {
+        m_preview->setJob(m_batch, shown);
+    }
     updateCaption();
     if (!m_job->running())
         m_printButton->setText(printButtonText());
@@ -831,6 +896,16 @@ void MainWindow::updateCaption()
         text += QLatin1Char('\n') + line;
     }
     m_caption->setText(text);
+}
+
+void MainWindow::updatePreviewColours()
+{
+    if (!m_preview || !m_tapeColour)
+        return;
+    const int tape = m_tapeColour->currentData().toInt();
+    const int ink = m_inkColour->currentData().toInt();
+    m_preview->setColours(tapeColourFor(tape ? tape : m_status.tapeColour),
+                          inkColourFor(ink ? ink : m_status.textColour));
 }
 
 void MainWindow::setTone(QLabel *label, Tone tone)
@@ -1213,6 +1288,8 @@ void MainWindow::updateStatusLabel()
     const bool mismatch = m_detected > 0 && !qFuzzyCompare(selected, m_detected);
 
     m_adopt->setVisible(mismatch && tapeIndex(m_detected) >= 0);
+    m_preview->setLoadedWidth(mismatch ? m_detected : 0);
+    updatePreviewColours();
     if (mismatch) {
         m_adopt->setText(tapeIndex(m_detected) >= 0
                              ? tr("Use loaded tape (%1)").arg(m_tape->itemText(tapeIndex(m_detected)))
@@ -1703,6 +1780,8 @@ void MainWindow::storeSettings() const
     s.setValue(QStringLiteral("halfCut"), m_halfCut->isChecked());
     s.setValue(QStringLiteral("chain"), m_chain->isChecked());
     s.setValue(QStringLiteral("resolution"), m_resolution->currentData().toString());
+    s.setValue(QStringLiteral("previewTapeColour"), m_tapeColour->currentData().toInt());
+    s.setValue(QStringLiteral("previewInkColour"), m_inkColour->currentData().toInt());
 }
 
 void MainWindow::restoreSettings()
@@ -1732,6 +1811,10 @@ void MainWindow::restoreSettings()
     m_chain->setChecked(s.value(QStringLiteral("chain"), false).toBool());
     m_resolution->setCurrentIndex(
         std::max(0, m_resolution->findData(s.value(QStringLiteral("resolution")).toString())));
+    m_tapeColour->setCurrentIndex(
+        std::max(0, m_tapeColour->findData(s.value(QStringLiteral("previewTapeColour"), 0).toInt())));
+    m_inkColour->setCurrentIndex(
+        std::max(0, m_inkColour->findData(s.value(QStringLiteral("previewInkColour"), 0).toInt())));
 }
 
 } // namespace ptouch

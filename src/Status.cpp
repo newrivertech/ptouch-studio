@@ -277,6 +277,8 @@ Status decodeStatus(const QByteArray &d)
 
     s.tapeMm = u(10);
     s.mediaCode = u(11);
+    s.tapeColour = u(24);
+    s.textColour = u(25);
     s.mediaType = mediaNames().value(u(11),
                                      QStringLiteral("0x%1").arg(u(11), 2, 16, QLatin1Char('0')));
     for (auto it = errorBits1().begin(); it != errorBits1().end(); ++it)

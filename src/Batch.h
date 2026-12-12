@@ -94,6 +94,38 @@ struct TapeUse {
 };
 TapeUse tapeUse(const Batch &batch);
 
+// The job as it lies on the bench once it is out of the printer: what comes
+// first, what follows, and where it is cut. Lengths in millimetres from the
+// start of the leader. From what was seen on a PT-P950NW (2026-12-10 on 12 mm
+// tape, 2026-12-12 on a 5.8 mm tube) - not from guesses:
+//   tape  the job starts with a blank leader, measured between 13 and 24 mm,
+//         so its length here is a nominal one and `leaderKnown` is false; with
+//         half cut on, the leader and the labels of a strip are scored apart
+//   tube  23 mm of leader; no half cut; one label or an uncut run stays joined
+//         to it, cut after every label the leader is severed first, as waste
+struct StripPart {
+    enum class Kind { Leader, Label, Tail };
+    Kind kind = Kind::Label;
+    double startMm = 0;
+    double lengthMm = 0;
+    int label = -1;         // index into the batch, for Kind::Label
+};
+struct StripCut {
+    double atMm = 0;
+    bool half = false;      // scored, the backing left whole
+};
+struct Strip {
+    QList<StripPart> parts;
+    QList<StripCut> cuts;
+    double totalMm = 0;
+    bool tube = false;
+    bool leaderKnown = false;
+    bool leaderWaste = false;   // cut off ahead of the first label
+    bool cutAtEnd = true;       // false: the last label stays in the printer
+};
+constexpr double TapeLeaderNominalMm = 18.0;   // drawn, not promised: 13 to 24 were measured
+Strip stripGeometry(const Batch &batch);
+
 // One label per row of `data` (or `count` labels when there is none), laid out
 // with the settings of `pattern`. A job has one page size, so every label of a
 // run gets the length of the longest one.

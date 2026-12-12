@@ -19,6 +19,11 @@ struct Status {
     int tapeMm = 0;              // as the printer says it: whole millimetres
     int mediaCode = 0;           // byte 11: tape, tube, …
     QString mediaType;
+    // Bytes 24 and 25: the cassette's tape and text colour as Brother numbers
+    // them (Raster Command Reference, tables 8 and 9); 0 when not reported. A
+    // heat-shrink tube says 70h, "white", whatever its colour.
+    int tapeColour = 0;
+    int textColour = 0;
     // What is loaded, as the layout knows it: 5.8 for a tube reported as 6 mm.
     // 0 when nothing is loaded or the medium is one there are no figures for.
     double widthMm() const;

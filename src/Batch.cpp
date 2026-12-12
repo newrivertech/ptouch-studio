@@ -395,6 +395,62 @@ Batch buildBatch(const Spec &pattern, const DataSet &data, const RunOptions &opt
     return batch;
 }
 
+Strip stripGeometry(const Batch &batch)
+{
+    Strip strip;
+    if (batch.specs.isEmpty() || batch.layouts.isEmpty())
+        return strip;
+    const Spec &spec = batch.specs.first();
+    const Tape *tape = tapeFor(spec.tapeMm);
+    strip.tube = tape && tape->tube;
+    strip.leaderKnown = strip.tube;
+    strip.cutAtEnd = spec.autocut;
+
+    // One spec with copies is as many labels, all showing the same one.
+    QList<int> labels;
+    if (batch.size() == 1)
+        for (int c = 0; c < std::max(1, spec.copies); ++c)
+            labels << 0;
+    else
+        for (int i = 0; i < batch.size(); ++i)
+            labels << i;
+    const double each = batch.lengthPt() / PtPerMm;
+    const int every = spec.autocut ? spec.cutEvery : 0;   // 0: one strip
+    const bool halfCut = spec.halfCut && !strip.tube;
+
+    double at = 0;
+    const double leader = strip.tube ? TubeLeaderMm : TapeLeaderNominalMm;
+    strip.parts << StripPart{StripPart::Kind::Leader, at, leader, -1};
+    at += leader;
+    // What parts the leader from the first label.
+    if (strip.tube) {
+        strip.leaderWaste = every == 1 && labels.size() > 1;
+        if (strip.leaderWaste)
+            strip.cuts << StripCut{at, false};
+    } else if (halfCut) {
+        strip.cuts << StripCut{at, true};
+    }
+    for (int i = 0; i < labels.size(); ++i) {
+        strip.parts << StripPart{StripPart::Kind::Label, at, each, labels.at(i)};
+        at += each;
+        if (i + 1 == labels.size())
+            break;
+        if (every > 0 && (i + 1) % every == 0)
+            strip.cuts << StripCut{at, false};
+        else if (halfCut)
+            strip.cuts << StripCut{at, true};
+    }
+    const double tail = tubeTailPt(batch.specs) / PtPerMm;
+    if (tail > 0) {
+        strip.parts << StripPart{StripPart::Kind::Tail, at, tail, -1};
+        at += tail;
+    }
+    if (strip.cutAtEnd)
+        strip.cuts << StripCut{at, false};
+    strip.totalMm = at;
+    return strip;
+}
+
 TapeUse tapeUse(const Batch &batch)
 {
     TapeUse use;

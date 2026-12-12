@@ -229,6 +229,20 @@ a heat-shrink tube that includes the 23 mm of blank tube the printer feeds ahead
 of every job, which stays on the piece; on tape the printer's leader comes on top
 of the figure shown. With a run, the label on show is chosen under the preview.
 
+**The preview** shows the job as it will lie on the bench: a ruler in
+millimetres, the blank leader hatched, every label of a run in a row, a dashed
+line with scissors where the printer cuts and a dotted one where it only scores
+the tape. A click on a label of a run puts it on show. **Fit** shows the whole
+strip (a long run keeps a readable height and scrolls), **1:1** the tape's real
+size as near as the screen's figures allow, **+** and **−** or Ctrl with the mouse
+wheel zoom. The tape and text are drawn in the cassette's colours as the printer
+reports them; *Colours* in the tape group picks them by hand - needed for
+heat-shrink tube, which the printer reports as white whatever its colour, and
+while the printer is off. On a tube the leader is the 23 mm that were measured;
+on tape it is drawn at a nominal length and marked "13–24 mm", the range seen.
+When the printer holds another width than the label is laid out for, that width
+is outlined over the tape.
+
 **Cutting.** Under **Run of labels**, *Cut* decides where a run is severed: once
 at its end, or after every label (`--cut-each`). The **Printer** group appears
 when the queue offers more: *Half cut* scores the tape but not its backing

@@ -14,6 +14,7 @@
 #include "Batch.h"
 #include "MainWindow.h"
 #include "Printer.h"
+#include "PreviewWidget.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -32,6 +33,7 @@
 #include <QSplitter>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
@@ -96,7 +98,109 @@ struct MainWindowTest {
     static void cableShapes(MainWindow &w, const QString &shot);
     static void atStart(MainWindow &w);
     static void quickWins(MainWindow &w, const QString &shot, const QString &darkShot);
+    static void strip(MainWindow &w, const QString &shot);
 };
+
+// The preview as the strip that leaves the printer.
+void MainWindowTest::strip(MainWindow &w, const QString &shot)
+{
+    w.clearData();
+    w.m_detected = 0;
+    w.updateStatusLabel();
+    w.m_copies->setValue(1);
+    w.m_runCount->setValue(1);
+    w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(0));
+    w.m_form->setCurrentIndex(w.m_form->findData(int(Form::Plain)));
+    w.m_tape->setCurrentIndex(w.m_tape->findData(5.8));
+    w.m_text->setPlainText(QStringLiteral("W{n} BK/LB"));
+    PreviewWidget *pv = w.m_preview;
+    pv->zoomFit();
+
+    check(pv->strip().tube && pv->strip().parts.size() == 2
+              && pv->strip().parts.at(0).kind == StripPart::Kind::Leader
+              && pv->strip().cuts.size() == 1,
+          "Strip: one tube label is drawn as leader and label, with the cut at the end");
+
+    w.m_runCount->setValue(3);
+    check(pv->strip().parts.size() == 4 && pv->strip().cuts.size() == 1,
+          "Strip: a run of three is one strip behind one leader");
+    w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(1));
+    check(pv->strip().leaderWaste && pv->strip().cuts.size() == 4,
+          "Strip: cut after every label, the leader is cut off too");
+
+    // A click on a label of the run shows that one.
+    const QRectF second = pv->labelRect(2);
+    check(pv->labelAt(second.center()) == 1 && pv->labelAt(pv->labelRect(0).center()) == -1,
+          "Strip: a point on the second label is the second label; the leader is none");
+    QMouseEvent press(QEvent::MouseButtonPress, second.center(), pv->canvas()->mapToGlobal(second.center()),
+                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, second.center(), pv->canvas()->mapToGlobal(second.center()),
+                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(pv->canvas(), &press);
+    QApplication::sendEvent(pv->canvas(), &release);
+    check(w.m_previewIndex->value() == 2 && w.m_spec.text.startsWith(QStringLiteral("W2")),
+          "Strip: clicking it puts it on show");
+
+    // How close to look.
+    const double fit = pv->pixelsPerMm();
+    pv->zoomActual();
+    check(qAbs(pv->pixelsPerMm() - pv->logicalDpiX() / 25.4) < 0.001, "Zoom: 1:1 is the screen's own scale");
+    pv->zoomIn();
+    const double larger = pv->pixelsPerMm();
+    pv->zoomOut();
+    pv->zoomOut();
+    check(larger > pv->logicalDpiX() / 25.4 && pv->pixelsPerMm() < larger
+              && pv->zoom() == PreviewWidget::Zoom::Custom,
+          "Zoom: + and - step away from it");
+    pv->zoomFit();
+    check(qAbs(pv->pixelsPerMm() - fit) < 0.001, "Zoom: Fit comes back to the whole strip");
+    check(pv->strip().totalMm * fit <= pv->width(), "Zoom: which fits the window");
+    w.m_runCount->setValue(60);
+    check(pv->pixelsPerMm() * 5.64 >= 27 && pv->canvas()->width() > pv->width(),
+          "Zoom: a long run keeps the tape readable and scrolls instead");
+    w.m_runCount->setValue(3);
+
+    // Colours: the cassette's, or picked by hand.
+    check(tapeColourFor(0x06).isValid() && tapeColourFor(0x06).yellow() > 150
+              && tapeColourFor(0x70) == tapeColourFor(0x01) && !tapeColourFor(0xff).isValid()
+              && inkColourFor(0x01).lightness() > 200 && inkColourFor(0x08).lightness() < 60,
+          "Colours: Brother's codes map to tape and text colours; a tube reports white");
+    w.m_tapeColour->setCurrentIndex(0);
+    w.m_inkColour->setCurrentIndex(0);
+    w.m_status.tapeColour = 0x08;
+    w.m_status.textColour = 0x01;
+    w.updatePreviewColours();
+    check(pv->tapeColour() == tapeColourFor(0x08) && pv->inkColour() == inkColourFor(0x01),
+          "Colours: the preview takes what the printer reports");
+    w.m_tapeColour->setCurrentIndex(w.m_tapeColour->findData(0x06));
+    w.m_inkColour->setCurrentIndex(w.m_inkColour->findData(0x08));
+    check(pv->tapeColour() == tapeColourFor(0x06) && pv->inkColour() == inkColourFor(0x08),
+          "Colours: unless they are picked by hand");
+    spin(50);
+    const QImage picture = pv->canvas()->grab().toImage();
+    const QRectF firstLabel = pv->labelRect(1);
+    const QColor blank = picture.pixelColor(int(firstLabel.left() + 3), int(firstLabel.center().y()));
+    check(qAbs(blank.red() - 0xf7) < 12 && qAbs(blank.green() - 0xd1) < 12 && blank.blue() < 80,
+          "Colours: and the tape is painted in them");
+    check(QSettings().value(QStringLiteral("previewTapeColour")).toInt() == 0x06,
+          "Colours: the choice is kept");
+    if (!shot.isEmpty()) {
+        spin(100);
+        w.grab().save(shot);
+        w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(0));
+        w.m_runCount->setValue(1);
+        w.m_text->setPlainText(QStringLiteral("DOME FEED BK/LB"));
+        spin(100);
+        w.grab().save(shot + QStringLiteral(".single.png"));
+    }
+    w.m_status.tapeColour = 0;
+    w.m_status.textColour = 0;
+    w.m_tapeColour->setCurrentIndex(0);
+    w.m_inkColour->setCurrentIndex(0);
+    w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(0));
+    w.m_runCount->setValue(1);
+    w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
+}
 
 // Before anything has been touched: where the cursor is, what is on show.
 void MainWindowTest::atStart(MainWindow &w)
@@ -637,6 +741,7 @@ int main(int argc, char *argv[])
     MainWindowTest::cableShapes(window, argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString());
     MainWindowTest::quickWins(window, argc > 4 ? QString::fromLocal8Bit(argv[4]) : QString(),
                               argc > 5 ? QString::fromLocal8Bit(argv[5]) : QString());
+    MainWindowTest::strip(window, argc > 6 ? QString::fromLocal8Bit(argv[6]) : QString());
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;

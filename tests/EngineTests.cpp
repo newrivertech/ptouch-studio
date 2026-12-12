@@ -691,6 +691,95 @@ void testTapeUse()
     check(tapeUse(Batch()).labels == 0 && tapeUse(Batch()).totalMm() == 0, "tape use: nothing for no label");
 }
 
+void testStripGeometry()
+{
+    // What the preview draws. The cases are the ones printed on the device.
+    const auto count = [](const Strip &s, StripPart::Kind kind) {
+        int n = 0;
+        for (const StripPart &p : s.parts)
+            n += p.kind == kind;
+        return n;
+    };
+    const auto cuts = [](const Strip &s, bool half) {
+        int n = 0;
+        for (const StripCut &c : s.cuts)
+            n += c.half == half;
+        return n;
+    };
+
+    Spec tube;
+    tube.model = QStringLiteral("PT-P950NW");
+    tube.tapeMm = 5.8;
+    tube.text = QStringLiteral("E3");
+    Batch one = buildBatch(tube, DataSet(), RunOptions());
+    Strip s = stripGeometry(one);
+    const double label = one.lengthPt() / PtPerMm;
+    check(s.tube && s.leaderKnown && !s.leaderWaste && s.parts.size() == 2
+              && s.parts.at(0).kind == StripPart::Kind::Leader
+              && s.parts.at(1).kind == StripPart::Kind::Label && s.parts.at(1).label == 0,
+          "strip: one tube label - leader, then the label, joined");
+    checkNear(s.parts.at(0).lengthMm, 23, 0.01, "strip: the tube's leader is 23 mm");
+    checkNear(s.parts.at(1).startMm, 23, 0.01, "strip: the label starts where it ends");
+    check(s.cuts.size() == 1 && !s.cuts.at(0).half, "strip: one cut, at the end");
+    checkNear(s.cuts.at(0).atMm, 23 + label, 0.01, "strip: which is leader + label along");
+    checkNear(s.totalMm, tapeUse(one).totalMm(), 0.01, "strip: as long as the tape use says");
+
+    tube.tubeTail = true;
+    Batch centred = buildBatch(tube, DataSet(), RunOptions());
+    s = stripGeometry(centred);
+    check(s.parts.size() == 3 && s.parts.at(2).kind == StripPart::Kind::Tail && s.cuts.size() == 1,
+          "strip: centred on the piece - a blank tail, still one cut");
+    checkNear(s.totalMm, 23 + label + 23, 0.01, "strip: 23 mm either side of the label");
+    checkNear(s.totalMm, tapeUse(centred).totalMm(), 0.01, "strip: again what the tape use says");
+    tube.tubeTail = false;
+
+    RunOptions two;
+    two.count = 2;
+    tube.text = QStringLiteral("W{n}");
+    Batch run = buildBatch(tube, DataSet(), two);
+    s = stripGeometry(run);
+    check(count(s, StripPart::Kind::Label) == 2 && !s.leaderWaste && cuts(s, false) == 1
+              && cuts(s, true) == 0,
+          "strip: a tube run - one leader, two labels back to back, cut once");
+    tube.cutEvery = 1;
+    run = buildBatch(tube, DataSet(), two);
+    s = stripGeometry(run);
+    check(s.leaderWaste && cuts(s, false) == 3 && cuts(s, true) == 0,
+          "strip: tube, cut after every label - the leader cut off, then each label");
+    checkNear(s.cuts.at(0).atMm, 23, 0.01, "strip: the first cut is the leader's");
+    checkNear(s.totalMm, tapeUse(run).totalMm(), 0.01, "strip: the same tube either way");
+
+    Spec tape;
+    tape.model = QStringLiteral("PT-P950NW");
+    tape.tapeMm = 12.0;
+    tape.text = QStringLiteral("L{n}");
+    RunOptions three;
+    three.count = 3;
+    s = stripGeometry(buildBatch(tape, DataSet(), three));
+    check(!s.tube && !s.leaderKnown && count(s, StripPart::Kind::Label) == 3
+              && cuts(s, true) == 3 && cuts(s, false) == 1,
+          "strip: a tape run with half cut - scored after the leader and between labels, cut once");
+    tape.halfCut = false;
+    s = stripGeometry(buildBatch(tape, DataSet(), three));
+    check(cuts(s, true) == 0 && cuts(s, false) == 1, "strip: without half cut, one unmarked piece");
+    tape.halfCut = true;
+    tape.cutEvery = 1;
+    s = stripGeometry(buildBatch(tape, DataSet(), three));
+    check(cuts(s, false) == 3 && cuts(s, true) == 1,
+          "strip: tape cut after every label - three cuts, the leader behind a half cut");
+    tape.cutEvery = 0;
+    tape.autocut = false;
+    s = stripGeometry(buildBatch(tape, DataSet(), three));
+    check(!s.cutAtEnd && cuts(s, false) == 0, "strip: not cut at all, the end stays in the printer");
+    tape.autocut = true;
+    tape.text = QStringLiteral("Fuse box");
+    tape.copies = 2;
+    s = stripGeometry(buildBatch(tape, DataSet(), RunOptions()));
+    check(count(s, StripPart::Kind::Label) == 2 && s.parts.at(1).label == 0 && s.parts.at(2).label == 0,
+          "strip: two copies are two labels showing the same one");
+    check(stripGeometry(Batch()).parts.isEmpty(), "strip: nothing for no label");
+}
+
 void testArtwork()
 {
     // A barcode has to be sized by module width, not by available space: below
@@ -1493,6 +1582,7 @@ int main(int argc, char *argv[])
     testTapeTable();
     testAutoSizeFillsTape();
     testTapeUse();
+    testStripGeometry();
     testFrameLeavesRoomForText();
     testMultiLineShrinks();
     testFixedLength();
