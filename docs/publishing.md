@@ -104,7 +104,7 @@ then answering the reviewers — which is a commitment, not a one-off action.
 
 ## AppImageHub
 
-The catalogue at [appimage.github.io](https://github.com/AppImage/appimage.github.io)
+The catalog at [appimage.github.io](https://github.com/AppImage/appimage.github.io)
 lists AppImages through a pull request that adds one line pointing at the
 release. It is a directory rather than a store, and it requires no account
 beyond GitHub.

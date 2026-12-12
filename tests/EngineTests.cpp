@@ -933,7 +933,7 @@ void testCancel()
         check(job.running() && calls.contains(QStringLiteral("lp")), "the job is handed over");
         check(job.cancel(), "a job still in the queue can be cancelled");
         check(calls.contains(QStringLiteral("cancel")) && !queued, "the queue is told to drop it");
-        check(finished && ok && last.contains(QStringLiteral("Cancelled")) && !job.running(),
+        check(finished && ok && last.contains(QStringLiteral("Canceled")) && !job.running(),
               "and the job ends as cancelled");
         check(!job.cancel(), "a job that has ended cannot be cancelled again");
     }

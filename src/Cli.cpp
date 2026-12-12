@@ -124,7 +124,7 @@ Placeholders in the text:
 Text direction:
   --vertical        the text turned a quarter turn, its lines across the tape.
                     Sized to span the tape, so a word makes a short label:
-                    binder spines, cable ends, wide tape. Top towards the start
+                    binder spines, cable ends, wide tape. Top toward the start
   --stacked         the letters upright, one below the other along the tape
 
 Cable labels (give the cable's diameter in mm):
@@ -199,7 +199,8 @@ int cmdPrint(const QStringList &args)
                                 "at both ends, blank where it goes around the cable"),
                  QStringLiteral("mm")});
     p.addOption({QStringLiteral("no-cut"), QStringLiteral("do not cut automatically")});
-    p.addOption({QStringLiteral("centre-on-piece"),
+    // The second spelling is the one this option was first released with.
+    p.addOption({{QStringLiteral("center-on-piece"), QStringLiteral("centre-on-piece")},
                  QStringLiteral("heat-shrink tube: as much blank tube after the label as "
                                 "the printer feeds ahead of it (23 mm), so the text sits "
                                 "in the middle of the piece and not at its end")});
@@ -306,7 +307,7 @@ int cmdPrint(const QStringList &args)
     spec.frame = p.isSet(QStringLiteral("frame"));
     spec.mirror = p.isSet(QStringLiteral("mirror"));
     spec.autocut = !p.isSet(QStringLiteral("no-cut"));
-    spec.tubeTail = p.isSet(QStringLiteral("centre-on-piece"));
+    spec.tubeTail = p.isSet(QStringLiteral("center-on-piece"));
     spec.cutEvery = p.isSet(QStringLiteral("cut-each")) ? 1 : 0;
     if (p.isSet(QStringLiteral("cut-every"))) {
         bool number = false;
@@ -621,7 +622,7 @@ int cmdChannels(const QStringList &args)
     if (pick > 0)
         out() << QStringLiteral("Serial port: channel %1").arg(pick) << Qt::endl;
     else
-        out() << QStringLiteral("No serial port service recognised — try the channels above "
+        out() << QStringLiteral("No serial port service recognized — try the channels above "
                                 "with \"ptouch-studio setup --channel N\".") << Qt::endl;
     if (configured > 0) {
         out() << QStringLiteral("Configured:  channel %1").arg(configured) << Qt::endl;

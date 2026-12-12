@@ -546,7 +546,7 @@ void MainWindowTest::cancel(MainWindow &w)
     w.m_cancelButton->click();
     check(cancelled && !w.m_job->running(), "Cancel takes the job out of the queue");
     check(!w.m_cancelButton->isVisibleTo(&w) && w.m_printButton->isEnabled()
-              && w.statusBar()->currentMessage().contains(QStringLiteral("Cancelled")),
+              && w.statusBar()->currentMessage().contains(QStringLiteral("Canceled")),
           "and the window is ready again, saying what happened");
     setCommandRunner({});
 }

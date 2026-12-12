@@ -120,7 +120,7 @@ rule, since the kernel hands printer nodes to group `lp` alone.
 
 Network models take print data on TCP port 9100 and CUPS' `socket` backend
 delivers it, so a queue is all the setup there is. What does not work there is the
-status dialogue: a PT-P950NW stays silent when sent `ESC i S` on port 9100. It
+status dialog: a PT-P950NW stays silent when sent `ESC i S` on port 9100. It
 publishes the same 32 bytes over SNMP instead, at
 `1.3.6.1.4.1.2435.3.3.9.1.6.1.0`, and its IEEE 1284 device ID — the string USB
 exposes through sysfs — at `1.3.6.1.4.1.2435.2.3.9.1.1.7.0`.
@@ -156,7 +156,7 @@ Verified on a PT-P950NW with 24 and 36 mm tape over Ethernet.
 Two consequences, both learned the hard way on a PT-P710BT:
 
 **At the end of a label** the tape must travel the distance between head and
-cutter before it can be cut, otherwise the last millimetres are cut away
+cutter before it can be cut, otherwise the last millimeters are cut away
 unprinted — the label comes out shorter than calculated. Every job therefore
 carries `ExtraMargin=5mm`. With a frame drawn to the edge, the closing line was
 missing at 0 mm and complete at 5 mm.
@@ -169,7 +169,7 @@ and 50 mm, on 24 and 36 mm tape), so `cutterFeedMm()` returns 0 for the PT-P900
 series. `PTOUCH_CUTTER_FEED_MM` (0 to 27) overrides the amount for finding out what
 another model needs. Measured on a PT-P710BT with a 3 mm side margin in the layout: 6 mm
 from the cut to the frame at the front, 5 mm at the back. The remaining
-millimetre is the accuracy of the cut itself and not worth chasing.
+millimeter is the accuracy of the cut itself and not worth chasing.
 
 **At the start of a label** the same distance is unavoidable waste: after a cut
 the tape begins at the cutter, not at the head, so tape runs through unprinted
@@ -185,7 +185,7 @@ should turn it down before touching anything else.
 
 ```
 0x00 × 100    discard buffer
-ESC @         initialise
+ESC @         initialize
 ESC i S       request status
 ```
 
@@ -215,7 +215,7 @@ polls the status until the device is back in phase 0.
 
 That wait is not cosmetic. After the last byte the printer is still transferring,
 feeding tape and cutting. Close the connection before that and it discards the
-rest — ask for three copies and two come out. Both behaviours were observed on a
+rest — ask for three copies and two come out. Both behaviors were observed on a
 PT-P710BT: two labels without the wait, three with it.
 
 If no connection can be made the backend exits with status 6

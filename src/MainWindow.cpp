@@ -423,9 +423,9 @@ QGroupBox *MainWindow::buildTapeGroup()
         {tr("Blue text"), 0x05}, {tr("Gold text"), 0x0a}};
     for (const auto &c : inkChoices)
         m_inkColour->addItem(c.first, c.second);
-    m_tapeColour->setToolTip(tr("Colour of the tape in the preview. It changes nothing "
+    m_tapeColour->setToolTip(tr("Color of the tape in the preview. It changes nothing "
                                 "about the print."));
-    m_inkColour->setToolTip(tr("Colour of the text in the preview. It changes nothing "
+    m_inkColour->setToolTip(tr("Color of the text in the preview. It changes nothing "
                                "about the print."));
     for (QComboBox *c : {m_tapeColour, m_inkColour}) {
         connect(c, &QComboBox::currentIndexChanged, this, [this] {
@@ -435,7 +435,7 @@ QGroupBox *MainWindow::buildTapeGroup()
         });
         colours->addWidget(c, 1);
     }
-    tapeForm->addRow(tr("Colours"), colours);
+    tapeForm->addRow(tr("Colors"), colours);
 
     m_adopt = new QPushButton;
     m_adopt->hide();
@@ -496,7 +496,7 @@ QGroupBox *MainWindow::buildTextGroup()
 
     m_align = new QComboBox;
     m_align->addItem(tr("Left"), int(Align::Left));
-    m_align->addItem(tr("Centre"), int(Align::Center));
+    m_align->addItem(tr("Center"), int(Align::Center));
     m_align->addItem(tr("Right"), int(Align::Right));
     m_align->setCurrentIndex(1);
     connect(m_align, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);

@@ -148,7 +148,7 @@ cupsenable PT-Label
 
 ## Fewer labels than requested
 
-That was the behaviour of the earlier, naive backend: it closed the connection
+That was the behavior of the earlier, naive backend: it closed the connection
 shortly after the last byte, while the printer was still working. The backend
 shipped here waits for the finished report instead. Check which one is installed:
 
@@ -156,7 +156,7 @@ shipped here waits for the finished report instead. Check which one is installed
 sudo file /usr/lib/cups/backend/rfcomm     # should be an ELF binary
 ```
 
-## Text is off-centre or clipped
+## Text is off-center or clipped
 
 The printable height depends on the model; the values used here come from the
 PT-P700 series. On a device with a different print head, a test print with a frame

@@ -310,7 +310,7 @@ QString collectDiagnostics()
                 o << "query failed: " << error << "\n";
             const int pick = pickSerialChannel(services);
             o << "serial port channel : " << (pick > 0 ? QString::number(pick)
-                                                       : QStringLiteral("not recognised")) << "\n";
+                                                       : QStringLiteral("not recognized")) << "\n";
             o << "configured channel  : " << systemConfValue(QStringLiteral("PTOUCH_CHANNEL"))
               << "\n";
         }

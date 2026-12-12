@@ -31,15 +31,15 @@ the device directly — before every print.
   frame, mirroring for transparent tape, copies.
 - **Pictures, QR codes and barcodes** beside the text, on either side and scaled
   to the printable height. Barcodes are sized by module width rather than by the
-  space available — a bar squeezed below a quarter millimetre is unreadable, and
+  space available — a bar squeezed below a quarter millimeter is unreadable, and
   the application says so before the tape is spent.
 - **Batch printing** from a list: one label per line, `|` splits lines within a
   label. Combined with a single cut at the end this is the cheap way to label a
   whole shelf.
 - **Templates** for recurring labels — everything except the text is kept.
 - **Symbols and emoji**, inserted from a palette. Outline symbols (★ ⚠ ✓ → Ω €)
-  print as crisp vectors; pictographs such as 🔧 📦 come from a colour bitmap font
-  that no PDF can embed, so those labels are rendered as a greyscale image instead
+  print as crisp vectors; pictographs such as 🔧 📦 come from a color bitmap font
+  that no PDF can embed, so those labels are rendered as a grayscale image instead
   — which is exactly what the preview then shows.
 - **Guided setup**: find the device, pair it, create the Bluetooth port and the
   print queue — from inside the application.
@@ -217,7 +217,7 @@ shrinks to fit. A **cable flag** folds around the cable and sticks to itself: th
 text at both ends, the cable's circumference blank between them. A fixed length
 is the length of the whole label, so the labels of a run still share one. On the
 command line: `--cable-wrap 6` and `--flag 6`, the number being the diameter in
-millimetres. Checked as PDFs, not yet on a cable.
+millimeters. Checked as PDFs, not yet on a cable.
 
 **The window.** The cursor starts in the text with the example selected, so a
 label is typed straight away. **Ctrl+P** or **Ctrl+Return** prints, **Ctrl+S**
@@ -230,14 +230,14 @@ of every job, which stays on the piece; on tape the printer's leader comes on to
 of the figure shown. With a run, the label on show is chosen under the preview.
 
 **The preview** shows the job as it will lie on the bench: a ruler in
-millimetres, the blank leader hatched, every label of a run in a row, a dashed
+millimeters, the blank leader hatched, every label of a run in a row, a dashed
 line with scissors where the printer cuts and a dotted one where it only scores
 the tape. A click on a label of a run puts it on show. **Fit** shows the whole
 strip (a long run keeps a readable height and scrolls), **1:1** the tape's real
 size as near as the screen's figures allow, **+** and **−** or Ctrl with the mouse
-wheel zoom. The tape and text are drawn in the cassette's colours as the printer
-reports them; *Colours* in the tape group picks them by hand - needed for
-heat-shrink tube, which the printer reports as white whatever its colour, and
+wheel zoom. The tape and text are drawn in the cassette's colors as the printer
+reports them; *Colors* in the tape group picks them by hand - needed for
+heat-shrink tube, which the printer reports as white whatever its color, and
 while the printer is off. On a tube the leader is the 23 mm that were measured;
 on tape it is drawn at a nominal length and marked "13–24 mm", the range seen.
 When the printer holds another width than the label is laid out for, that width
@@ -293,7 +293,7 @@ series may have different printable heights; reports are welcome.
 Tape widths: 3.5 / 6 / 9 / 12 / 18 / 24 mm.
 
 **Heat-shrink tube** (HSe 2:1: 5.8 / 8.8 / 11.7 / 17.7 / 23.6 mm) on the PT-P900
-series: a loaded tube is recognised by the media type the printer reports — the
+series: a loaded tube is recognized by the media type the printer reports — the
 width alone says "6 mm" for a 5.8 mm tube — and laid out inside its narrower
 printable strip (3.95 mm on 5.8 mm, per Brother's raster command reference). A
 tube goes out without half cut and at the standard resolution. Prepared from the
@@ -311,7 +311,7 @@ layout (Qt) → PDF with an exact page size → CUPS → rastertoptch → RFCOMM
 Three parts of that are not obvious:
 
 **The status query.** Asked with `ESC i S`, the printer answers with 32 status
-bytes; byte 10 is the tape width in millimetres, and there is media type, error
+bytes; byte 10 is the tape width in millimeters, and there is media type, error
 state and print phase alongside. It costs no tape and takes milliseconds.
 
 **The custom CUPS backend.** None of the backends shipped with CUPS cope with
@@ -322,12 +322,12 @@ printer to report itself finished after the last byte. Without that wait, multip
 copies lose their last label, because the connection drops while the device is
 still working.
 
-**Colour emoji.** Qt happily draws them on screen, but a PDF cannot carry colour
+**Color emoji.** Qt happily draws them on screen, but a PDF cannot carry color
 bitmap glyphs — they disappear on the way to the printer without any error. Which
 characters are affected cannot be decided by code point (⚡ U+26A1 comes from the
-colour font, ★ U+2605 does not), nor by which fonts are installed (Qt gives an
-emoji to the colour font even when an outline family has the glyph), so the text
-is shaped first: if any of it lands in a colour font, the whole label goes out
+color font, ★ U+2605 does not), nor by which fonts are installed (Qt gives an
+emoji to the color font even when an outline family has the glyph), so the text
+is shaped first: if any of it lands in a color font, the whole label goes out
 as an image.
 
 **Font scaling.** Qt converts point sizes against the device resolution. Scaling
@@ -360,7 +360,7 @@ as a starting point and would benefit from review by native speakers — the fil
 live in `translations/` and open in Qt Linguist.
 
 Adding a language means adding it to `TRANSLATION_LANGUAGES` in `CMakeLists.txt`,
-running `lupdate`, and filling in the new catalogue.
+running `lupdate`, and filling in the new catalog.
 
 ## Related projects
 

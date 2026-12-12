@@ -453,9 +453,9 @@ bool PrintJob::cancel()
     }
     const int gone = int(m_jobIds.size()) - waiting;
     done(true, gone == 0
-                   ? QStringLiteral("Cancelled — the job was taken out of the queue before it "
+                   ? QStringLiteral("Canceled — the job was taken out of the queue before it "
                                     "reached the printer.")
-                   : QStringLiteral("Cancelled the rest — %1 of %2 parts of the run had already "
+                   : QStringLiteral("Canceled the rest — %1 of %2 parts of the run had already "
                                     "gone to the printer.").arg(gone).arg(m_jobIds.size()));
     return true;
 }
@@ -471,7 +471,7 @@ void PrintJob::poll()
     if (anyStillQueued(m_printer, m_jobIds)) {
         if (m_elapsed >= 20)
             emit progress(QStringLiteral("Printer has not responded for %1 s — switched on? "
-                                         "The job can still be cancelled.").arg(m_elapsed));
+                                         "The job can still be canceled.").arg(m_elapsed));
         else if (m_elapsed >= 3)
             emit progress(QStringLiteral("%1 … waiting in the queue, %2 s")
                               .arg(what()).arg(m_elapsed));

@@ -25,7 +25,7 @@ The distinguishing feature of this application is that it asks the printer which
 tape cassette is loaded, instead of letting the user guess. That means opening
 `/dev/rfcomm0` (character major 216) and exchanging raw bytes with the printer:
 `ESC i S` returns 32 status bytes whose byte 10 holds the tape width in
-millimetres. Without it, every label would be laid out blind and material gets
+millimeters. Without it, every label would be laid out blind and material gets
 wasted on mismatched tape.
 
 No strict interface covers this device:

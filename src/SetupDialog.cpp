@@ -369,7 +369,7 @@ void SetupDialog::runSystemSetup()
         cfg.save();
         appendLog(tr("Setup complete."));
     } else if (process.exitCode() == 126 || process.exitCode() == 127) {
-        appendLog(tr("Cancelled — no administrator rights granted."));
+        appendLog(tr("Canceled — no administrator rights granted."));
     } else {
         appendLog(tr("Setup failed (code %1).").arg(process.exitCode()));
     }
