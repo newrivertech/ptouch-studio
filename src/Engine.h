@@ -121,9 +121,6 @@ struct Spec {
     double marginMm = 3.0;
     double lineSpacing = 1.1;
     bool frame = false;
-    // Heat-shrink tube only: follow a single label with as much blank tube as
-    // the printer feeds ahead of it, so the text sits in the middle of the piece.
-    bool tubeTail = true;
     bool mirror = false;
     bool autocut = true;
     // Cuts within a run: 0 = one strip, cut once at its end; 1 = after every
@@ -206,13 +203,15 @@ void paintLabel(QPainter &painter, const Spec &spec, const Layout &layout, int d
 // Renders the label into a greyscale image — what a monochrome printer will get.
 QImage renderToImage(const Spec &spec, const Layout &layout, int dpi);
 
-// Blank tube to send after the label so that its text sits mid-piece: the
-// length of the printer's leader for one cut-off label on a tube, else 0.
-constexpr double TubeLeaderMm = 23.0;   // measured once: 37 mm piece, 14 mm label
-double tubeTailPt(const QList<Spec> &specs);
+// The shortest label laid out on a tube when the length is left to the
+// program. Brother: "the minimum length of tape that can be fed out is 27 mm".
+// Seen on a PT-P950NW: a 14 mm label came out joined to the printer's blank
+// leader (about 23 mm), its text at the far end of a 37 mm piece; a 34 mm
+// label had the leader cut off ahead of it and was a piece of its own. So a
+// short text is centred in a label long enough to be cut free.
+constexpr double TubeMinLengthMm = 27.0;
 
-// Writes a PDF whose page size matches the label — plus tubeTailPt() of blank
-// length at its end; returns it in points.
+// Writes a PDF whose page size matches the label exactly; returns it in points.
 struct PageSize { int widthPt; int heightPt; };
 PageSize writePdf(const QString &path, const Spec &spec, const Layout &layout);
 // Several labels as the pages of one document, all of the longest label's size.

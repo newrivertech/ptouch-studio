@@ -396,6 +396,9 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
 void MainWindowTest::direction(MainWindow &w, const QString &shot)
 {
     w.clearData();
+    // Not whatever cassette happens to be in the printer: a tube has a shortest
+    // label of its own, and the window starts with the loaded width.
+    w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
     w.m_text->setPlainText(QStringLiteral("Storage"));
     w.m_direction->setCurrentIndex(w.m_direction->findData(int(Direction::Along)));
     const double alongLength = w.m_layout.lengthPt;

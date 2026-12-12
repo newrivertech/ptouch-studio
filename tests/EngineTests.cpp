@@ -592,26 +592,19 @@ void testTube()
     checkNear(tapeL.printableTopPt(), (tapeL.pagePt() - tapeL.printablePt()) / 2, 0.001,
               "tube: tape stays where it was");
 
-    // No half cut on a tube, so the printer's blank leader (about 23 mm) stays
-    // on the piece and the text ends up at its far end. As much blank tube
-    // after the text puts it in the middle — for a single piece only.
-    checkNear(tubeTailPt({tube}), 23 * PtPerMm, 0.01, "tube: one label gets 23 mm of blank tube after it");
-    check(tubeTailPt({tapeL}) == 0, "tube: tape gets none");
-    check(tubeTailPt({tube, tube}) == 0, "tube: nor does a run of labels");
-    Spec twice = tube;
-    twice.copies = 2;
-    Spec bare = tube;
-    bare.tubeTail = false;
-    Spec uncut = tube;
-    uncut.autocut = false;
-    check(tubeTailPt({twice}) == 0 && tubeTailPt({bare}) == 0 && tubeTailPt({uncut}) == 0,
-          "tube: nor copies, nor a label that asked for none, nor one that is not cut off");
-    QTemporaryDir dir;
-    const PageSize page = writePdf(dir.filePath(QStringLiteral("t.pdf")), tube, l);
-    check(page.widthPt == 16 && page.heightPt == int(qRound(l.lengthPt + 23 * PtPerMm)),
-          "tube: the page sent is longer by that much");
-    check(writePdf(dir.filePath(QStringLiteral("b.pdf")), bare, l).heightPt == int(qRound(l.lengthPt)),
-          "tube: and as long as the label without it");
+    // A short tube label comes out joined to the printer's blank leader, its
+    // text at the far end; from 27 mm on (Brother's shortest piece) the leader
+    // is cut off ahead of it. So the label is at least that long, text centred.
+    checkNear(l.lengthPt / PtPerMm, TubeMinLengthMm, 0.01, "tube: a short text gets a 27 mm label");
+    checkNear((box.left + box.right) / 2, TubeMinLengthMm / 2, 0.3, "tube: with the text in its middle");
+    check(computeLayout(tapeL).lengthPt / PtPerMm < 20, "tube: tape keeps its short label");
+    Spec fixed = tube;
+    fixed.autoLength = false;
+    fixed.lengthMm = 14;
+    checkNear(computeLayout(fixed).lengthPt / PtPerMm, 14.0, 0.01, "tube: a length that was asked for is kept");
+    Spec longer = tube;
+    longer.text = QStringLiteral("Heat-shrink tube, a long one");
+    check(computeLayout(longer).lengthPt / PtPerMm > TubeMinLengthMm, "tube: a long text makes a longer label");
 
     const QueueOptions queue = parseQueueOptions(QStringLiteral(
         "Resolution/Resolution: *360dpi 360x180dpi 360x720dpi\n"
