@@ -289,12 +289,8 @@ void MainWindow::demoContent()
     statusBar()->showMessage(tr("Ready"));
 }
 
-QWidget *MainWindow::buildControls()
+QGroupBox *MainWindow::buildTapeGroup()
 {
-    auto *box = new QWidget;
-    box->setFixedWidth(350);
-    auto *v = new QVBoxLayout(box);
-
     auto *tapeGroup = new QGroupBox(tr("Tape"));
     auto *tapeForm = new QFormLayout(tapeGroup);
     m_tape = new QComboBox;
@@ -313,8 +309,11 @@ QWidget *MainWindow::buildControls()
     m_adopt->hide();
     connect(m_adopt, &QPushButton::clicked, this, &MainWindow::adoptDetectedTape);
     tapeForm->addRow(m_adopt);
-    v->addWidget(tapeGroup);
+    return tapeGroup;
+}
 
+QGroupBox *MainWindow::buildTextGroup()
+{
     auto *textGroup = new QGroupBox(tr("Text"));
     auto *textLayout = new QVBoxLayout(textGroup);
     m_text = new QPlainTextEdit(tr("Example"));
@@ -389,8 +388,11 @@ QWidget *MainWindow::buildControls()
     connect(m_lineSpacing, &QDoubleSpinBox::valueChanged, this, &MainWindow::refresh);
     form->addRow(tr("Line spacing"), m_lineSpacing);
     textLayout->addLayout(form);
-    v->addWidget(textGroup);
+    return textGroup;
+}
 
+QGroupBox *MainWindow::buildArtworkGroup()
+{
     auto *artGroup = new QGroupBox(tr("Picture or code"));
     auto *artForm = new QFormLayout(artGroup);
 
@@ -420,8 +422,11 @@ QWidget *MainWindow::buildControls()
     m_artworkSide->addItem(tr("Right"), int(Spec::Side::Right));
     connect(m_artworkSide, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
     artForm->addRow(tr("Side"), m_artworkSide);
-    v->addWidget(artGroup);
+    return artGroup;
+}
 
+QGroupBox *MainWindow::buildLabelGroup()
+{
     auto *labelGroup = new QGroupBox(tr("Label"));
     auto *labelForm = new QFormLayout(labelGroup);
 
@@ -481,8 +486,11 @@ QWidget *MainWindow::buildControls()
     m_copies->setRange(1, 99);
     connect(m_copies, &QSpinBox::valueChanged, this, &MainWindow::refresh);
     labelForm->addRow(tr("Copies"), m_copies);
-    v->addWidget(labelGroup);
+    return labelGroup;
+}
 
+QGroupBox *MainWindow::buildRunGroup()
+{
     // A run: several labels from one text, its fields filled per label.
     auto *runGroup = new QGroupBox(tr("Run of labels"));
     auto *runForm = new QFormLayout(runGroup);
@@ -545,8 +553,11 @@ QWidget *MainWindow::buildControls()
                               "cut costs the stretch between print head and cutter."));
     connect(m_cutEvery, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
     runForm->addRow(tr("Cut"), m_cutEvery);
-    v->addWidget(runGroup);
+    return runGroup;
+}
 
+QGroupBox *MainWindow::buildPrinterGroup()
+{
     // What only some printers can do. The queue says which; the group stays
     // hidden when it offers nothing of the kind.
     m_printerGroup = new QGroupBox(tr("Printer"));
@@ -571,7 +582,21 @@ QWidget *MainWindow::buildControls()
     printerForm->addRow(m_chain);
     printerForm->addRow(m_resolutionLabel, m_resolution);
     m_printerGroup->setVisible(false);
-    v->addWidget(m_printerGroup);
+    return m_printerGroup;
+}
+
+QWidget *MainWindow::buildControls()
+{
+    auto *box = new QWidget;
+    box->setFixedWidth(350);
+    auto *v = new QVBoxLayout(box);
+
+    v->addWidget(buildTapeGroup());
+    v->addWidget(buildTextGroup());
+    v->addWidget(buildArtworkGroup());
+    v->addWidget(buildLabelGroup());
+    v->addWidget(buildRunGroup());
+    v->addWidget(buildPrinterGroup());
 
     v->addStretch(1);
 

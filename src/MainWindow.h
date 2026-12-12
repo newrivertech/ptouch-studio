@@ -77,6 +77,13 @@ private:
     void leaveList();
     void fillTable();
     QWidget *buildControls();
+    // One per group of the column, in its order.
+    QGroupBox *buildTapeGroup();
+    QGroupBox *buildTextGroup();
+    QGroupBox *buildArtworkGroup();
+    QGroupBox *buildLabelGroup();
+    QGroupBox *buildRunGroup();
+    QGroupBox *buildPrinterGroup();
     Spec collectSpec() const;
     void updateStatusLabel();
     void confirmAndPrint();
