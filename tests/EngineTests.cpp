@@ -592,19 +592,29 @@ void testTube()
     checkNear(tapeL.printableTopPt(), (tapeL.pagePt() - tapeL.printablePt()) / 2, 0.001,
               "tube: tape stays where it was");
 
-    // A short tube label comes out joined to the printer's blank leader, its
-    // text at the far end; from 27 mm on (Brother's shortest piece) the leader
-    // is cut off ahead of it. So the label is at least that long, text centred.
-    checkNear(l.lengthPt / PtPerMm, TubeMinLengthMm, 0.01, "tube: a short text gets a 27 mm label");
-    checkNear((box.left + box.right) / 2, TubeMinLengthMm / 2, 0.3, "tube: with the text in its middle");
-    check(computeLayout(tapeL).lengthPt / PtPerMm < 20, "tube: tape keeps its short label");
-    Spec fixed = tube;
-    fixed.autoLength = false;
-    fixed.lengthMm = 14;
-    checkNear(computeLayout(fixed).lengthPt / PtPerMm, 14.0, 0.01, "tube: a length that was asked for is kept");
-    Spec longer = tube;
-    longer.text = QStringLiteral("Heat-shrink tube, a long one");
-    check(computeLayout(longer).lengthPt / PtPerMm > TubeMinLengthMm, "tube: a long text makes a longer label");
+    // The printer's blank leader (about 23 mm) is part of the piece: the label
+    // itself stays as short as on tape. Asked to, a single label is followed by
+    // as much blank tube, which puts the text in the middle of the piece.
+    check(l.lengthPt / PtPerMm < 20, "tube: a short text makes a short label");
+    check(tubeTailPt({tube}) == 0, "tube: no blank tube after it unless asked for");
+    Spec centred = tube;
+    centred.tubeTail = true;
+    checkNear(tubeTailPt({centred}), 23 * PtPerMm, 0.01, "tube: asked for, 23 mm of blank tube follow");
+    Spec tapeTail = tapeL;
+    tapeTail.tubeTail = true;
+    Spec twice = centred;
+    twice.copies = 2;
+    Spec uncut = centred;
+    uncut.autocut = false;
+    check(tubeTailPt({tapeTail}) == 0 && tubeTailPt({centred, centred}) == 0
+              && tubeTailPt({twice}) == 0 && tubeTailPt({uncut}) == 0,
+          "tube: not on tape, in a run, for copies, or on a label that is not cut off");
+    QTemporaryDir dir;
+    check(writePdf(dir.filePath(QStringLiteral("t.pdf")), centred, l).heightPt
+              == int(qRound(l.lengthPt + 23 * PtPerMm))
+              && writePdf(dir.filePath(QStringLiteral("b.pdf")), tube, l).heightPt
+                     == int(qRound(l.lengthPt)),
+          "tube: the page sent is longer by that much, and only then");
 
     const QueueOptions queue = parseQueueOptions(QStringLiteral(
         "Resolution/Resolution: *360dpi 360x180dpi 360x720dpi\n"
@@ -615,12 +625,23 @@ void testTube()
     const QString a = lpArguments(tube, PageSize{16, 60}, QStringLiteral("q"), QStringLiteral("x.pdf"),
                                   1, 1, queue).join(QLatin1Char(' '));
     check(a.contains(QStringLiteral("PageSize=Custom.16x60")) && a.contains(QStringLiteral("HalfCut=False"))
-              && !a.contains(QStringLiteral("Resolution")) && a.contains(QStringLiteral("AutoCut=True")),
-          "tube: sent tube-wide, without half cut, at the standard resolution, cut off");
+              && !a.contains(QStringLiteral("Resolution")) && a.contains(QStringLiteral("AutoCut=False"))
+              && a.contains(QStringLiteral("AutoEject=True")),
+          "tube: sent tube-wide, without half cut, at the standard resolution; no cut "
+          "between leader and label, one at the end");
+    const QString run = lpArguments(tube, PageSize{16, 60}, QStringLiteral("q"), QStringLiteral("x.pdf"),
+                                    1, 3, queue).join(QLatin1Char(' '));
+    Spec each = tube;
+    each.cutEvery = 1;
+    const QString cutEach = lpArguments(each, PageSize{16, 60}, QStringLiteral("q"),
+                                        QStringLiteral("x.pdf"), 1, 3, queue).join(QLatin1Char(' '));
+    check(run.contains(QStringLiteral("AutoCut=False")) && cutEach.contains(QStringLiteral("AutoCut=True")),
+          "tube: a run is cut as a run on tape is");
     tape.resolution = QStringLiteral("360x720dpi");
     const QString b = lpArguments(tape, PageSize{17, 60}, QStringLiteral("q"), QStringLiteral("x.pdf"),
                                   1, 1, queue).join(QLatin1Char(' '));
-    check(b.contains(QStringLiteral("HalfCut=True")) && b.contains(QStringLiteral("Resolution=360x720dpi")),
+    check(b.contains(QStringLiteral("HalfCut=True")) && b.contains(QStringLiteral("Resolution=360x720dpi"))
+              && b.contains(QStringLiteral("AutoCut=True")),
           "tube: tape keeps its half cut and its resolution");
 }
 

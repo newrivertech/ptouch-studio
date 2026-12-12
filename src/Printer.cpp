@@ -199,7 +199,14 @@ QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &p
     // is severed once, when the job ends — unless separate labels were asked
     // for. A part of a split run cuts by the printer's counter, set so that the
     // one cut falls at the part's end.
-    const bool cutBetween = spec.autocut && (sheets == 1 || spec.cutEvery == 1 || split);
+    // A tube is the exception: one label goes out without that cut, or the
+    // printer severs its blank leader (23 mm) ahead of a long label and throws
+    // it away. Uncut, leader and label are one piece, cut once at the job's end.
+    const Tape *medium = tapeFor(spec.tapeMm);
+    const bool tube = medium && medium->tube;
+    const bool cutBetween = spec.autocut
+                            && (tube && sheets == 1 ? false
+                                                    : sheets == 1 || spec.cutEvery == 1 || split);
     // Chain printing asked for by name holds back the end of the whole run;
     // between the parts of a split run it is what joins them.
     const bool chainAsked = spec.chain && experimentalOptions();
@@ -232,8 +239,6 @@ QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &p
     }
     // A tube has no backing to leave whole, and prints at the standard
     // resolution only — the others are for laminated tape, says Brother.
-    const Tape *medium = tapeFor(spec.tapeMm);
-    const bool tube = medium && medium->tube;
     if (queue.has(QStringLiteral("HalfCut")))
         args << QStringLiteral("-o")
              << QStringLiteral("HalfCut=%1").arg(flag(spec.halfCut && !tube));

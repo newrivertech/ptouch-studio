@@ -199,6 +199,10 @@ int cmdPrint(const QStringList &args)
                                 "at both ends, blank where it goes around the cable"),
                  QStringLiteral("mm")});
     p.addOption({QStringLiteral("no-cut"), QStringLiteral("do not cut automatically")});
+    p.addOption({QStringLiteral("centre-on-piece"),
+                 QStringLiteral("heat-shrink tube: as much blank tube after the label as "
+                                "the printer feeds ahead of it (23 mm), so the text sits "
+                                "in the middle of the piece and not at its end")});
     p.addOption({QStringLiteral("image"), QStringLiteral("picture to place beside the text"),
                  QStringLiteral("file")});
     p.addOption({QStringLiteral("qr"), QStringLiteral("QR code with this content"),
@@ -302,6 +306,7 @@ int cmdPrint(const QStringList &args)
     spec.frame = p.isSet(QStringLiteral("frame"));
     spec.mirror = p.isSet(QStringLiteral("mirror"));
     spec.autocut = !p.isSet(QStringLiteral("no-cut"));
+    spec.tubeTail = p.isSet(QStringLiteral("centre-on-piece"));
     spec.cutEvery = p.isSet(QStringLiteral("cut-each")) ? 1 : 0;
     if (p.isSet(QStringLiteral("cut-every"))) {
         bool number = false;
@@ -505,10 +510,17 @@ int cmdPrint(const QStringList &args)
         return 1;
     }
     const Layout &layout = batch.layouts.first();
-    const QString size = QStringLiteral("%1 × %2 mm, font %3 pt")
+    QString size = QStringLiteral("%1 × %2 mm, font %3 pt")
                              .arg(batch.lengthPt() / PtPerMm, 0, 'f', 0)
                              .arg(width, 0, 'g', 3)
                              .arg(layout.sizePt, 0, 'f', 1);
+    const Tape *medium = tapeFor(spec.tapeMm);
+    if (medium && medium->tube && batch.size() == 1 && spec.copies == 1 && spec.autocut)
+        size += tubeTailPt(batch.specs) > 0
+                    ? QStringLiteral(", between %1 mm of blank tube on either side")
+                          .arg(TubeLeaderMm, 0, 'f', 0)
+                    : QStringLiteral(", at the end of a piece that starts with %1 mm of blank tube")
+                          .arg(TubeLeaderMm, 0, 'f', 0);
     const QString each = batch.size() > 1
                              ? QStringLiteral("%1 labels, each %2").arg(batch.size()).arg(size)
                              : size;

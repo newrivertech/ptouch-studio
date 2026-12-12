@@ -201,6 +201,17 @@ double Spec::printableTopPt() const
     return top;
 }
 
+double tubeTailPt(const QList<Spec> &specs)
+{
+    if (specs.size() != 1)
+        return 0;
+    const Spec &spec = specs.first();
+    const Tape *tape = tapeFor(spec.tapeMm);
+    if (!tape || !tape->tube || !spec.tubeTail || !spec.autocut || spec.copies > 1)
+        return 0;
+    return TubeLeaderMm * PtPerMm;
+}
+
 double Spec::headPt() const
 {
     const PrinterModel *printer = modelFor(model);
@@ -401,10 +412,8 @@ static Layout plainLayout(const Spec &spec)
                                .arg(textHeight / PtPerMm, 0, 'f', 1);
     }
 
-    const Tape *medium = tapeFor(spec.tapeMm);
-    const double shortest = (medium && medium->tube ? TubeMinLengthMm : 8.0) * PtPerMm;
     const double length = spec.autoLength
-                              ? std::max(running + 2 * margin + artworkSpace, shortest)
+                              ? std::max(running + 2 * margin + artworkSpace, 8 * PtPerMm)
                               : spec.lengthMm * PtPerMm;
 
     if (running > length - 2 * margin - artworkSpace + 0.5) {
@@ -674,6 +683,7 @@ PageSize writePdf(const QString &path, const QList<Spec> &specs, const QList<Lay
     double hPt = 0;
     for (const Layout &layout : layouts)
         hPt = std::max(hPt, layout.lengthPt);
+    hPt += tubeTailPt(specs);
 
     QPdfWriter writer(path);
     writer.setResolution(600);
