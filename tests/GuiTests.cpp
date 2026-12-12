@@ -196,6 +196,9 @@ void MainWindowTest::quickWins(MainWindow &w, const QString &shot, const QString
         w.updateStatusLabel();
         spin(100);
         w.grab().save(shot);
+        // The groups below the fold of a small window, each on its own.
+        w.m_dataInfo->parentWidget()->grab().save(shot + QStringLiteral(".run.png"));
+        w.m_margin->parentWidget()->grab().save(shot + QStringLiteral(".label.png"));
         w.m_tape->setCurrentIndex(w.m_tape->findData(5.8));
         w.updateStatusLabel();
     }

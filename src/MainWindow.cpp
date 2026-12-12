@@ -106,7 +106,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_previewIndex->setEnabled(false);
     connect(m_previewIndex, &QSpinBox::valueChanged, this, &MainWindow::refresh);
     nav->addStretch(1);
-    nav->addWidget(new QLabel(tr("Show label")));
+    nav->addWidget(new QLabel(tr("Preview label")));
     nav->addWidget(m_previewIndex);
     nav->addStretch(1);
     m_previewNav->setVisible(false);
@@ -374,9 +374,9 @@ QGroupBox *MainWindow::buildTapeGroup()
                             .arg(t.widthMm, 0, 'g', 3), t.widthMm);
     m_tape->setCurrentIndex(3);            // 12 mm
     connect(m_tape, &QComboBox::currentIndexChanged, this, &MainWindow::tapeChanged);
-    tapeForm->addRow(tr("Width"), m_tape);
+    tapeForm->addRow(tr("Tape"), m_tape);
 
-    m_tapeStatus = new QLabel(tr("looking for the printer …"));
+    m_tapeStatus = new QLabel(tr("Looking for the printer …"));
     m_tapeStatus->setWordWrap(true);
     tapeForm->addRow(m_tapeStatus);
 
@@ -425,7 +425,7 @@ QGroupBox *MainWindow::buildTextGroup()
     form->addRow(tr("Style"), style);
 
     auto *sizeRow = new QHBoxLayout;
-    m_autoSize = new QCheckBox(tr("automatic"));
+    m_autoSize = new QCheckBox(tr("Automatic"));
     m_autoSize->setChecked(true);
     m_size = new QDoubleSpinBox;
     m_size->setRange(4, 200);
@@ -446,9 +446,9 @@ QGroupBox *MainWindow::buildTextGroup()
     form->addRow(tr("Alignment"), m_align);
 
     m_direction = new QComboBox;
-    m_direction->addItem(tr("along the tape"), int(Direction::Along));
-    m_direction->addItem(tr("across the tape"), int(Direction::Across));
-    m_direction->addItem(tr("stacked letters"), int(Direction::Stacked));
+    m_direction->addItem(tr("Along the tape"), int(Direction::Along));
+    m_direction->addItem(tr("Across the tape"), int(Direction::Across));
+    m_direction->addItem(tr("Stacked letters"), int(Direction::Stacked));
     m_direction->setToolTip(tr("Across: the text turned a quarter turn and sized to span the "
                                "tape — a word makes a short label, for spines, cable ends and "
                                "wide tape. Stacked: the letters upright, one below the other "
@@ -468,11 +468,11 @@ QGroupBox *MainWindow::buildTextGroup()
 
 QGroupBox *MainWindow::buildArtworkGroup()
 {
-    auto *artGroup = new QGroupBox(tr("Picture or code"));
+    auto *artGroup = new QGroupBox(tr("Add QR, barcode or picture"));
     auto *artForm = new QFormLayout(artGroup);
 
     m_artworkKind = new QComboBox;
-    m_artworkKind->addItem(tr("none"), int(CodeType::None));
+    m_artworkKind->addItem(tr("None"), int(CodeType::None));
     m_artworkKind->addItem(tr("Picture …"), -1);          // -1 marks the file case
     m_artworkKind->addItem(tr("QR code"), int(CodeType::Qr));
     m_artworkKind->addItem(tr("Barcode (Code 128)"), int(CodeType::Code128));
@@ -486,7 +486,7 @@ QGroupBox *MainWindow::buildArtworkGroup()
     auto *artRow = new QHBoxLayout(m_artworkRow);
     artRow->setContentsMargins(0, 0, 0, 0);
     m_artworkData = new QLineEdit;
-    m_artworkData->setPlaceholderText(tr("content of the code"));
+    m_artworkData->setPlaceholderText(tr("Content of the code"));
     m_artworkBrowse = new QPushButton(tr("Choose …"));
     connect(m_artworkData, &QLineEdit::textChanged, this, &MainWindow::refresh);
     connect(m_artworkBrowse, &QPushButton::clicked, this, &MainWindow::chooseArtwork);
@@ -510,7 +510,7 @@ QGroupBox *MainWindow::buildLabelGroup()
     auto *labelForm = new QFormLayout(labelGroup);
 
     auto *lengthRow = new QHBoxLayout;
-    m_autoLength = new QCheckBox(tr("automatic"));
+    m_autoLength = new QCheckBox(tr("Automatic"));
     m_autoLength->setChecked(true);
     m_length = new QDoubleSpinBox;
     m_length->setRange(8, 500);
@@ -527,14 +527,14 @@ QGroupBox *MainWindow::buildLabelGroup()
     m_margin->setValue(3);
     m_margin->setSuffix(tr(" mm"));
     connect(m_margin, &QDoubleSpinBox::valueChanged, this, &MainWindow::refresh);
-    labelForm->addRow(tr("Side margin"), m_margin);
+    labelForm->addRow(tr("Blank at each end"), m_margin);
 
     // Labels for cables take their length from the cable.
     auto *shapeRow = new QHBoxLayout;
     m_form = new QComboBox;
-    m_form->addItem(tr("plain"), int(Form::Plain));
-    m_form->addItem(tr("cable wrap"), int(Form::CableWrap));
-    m_form->addItem(tr("cable flag"), int(Form::Flag));
+    m_form->addItem(tr("Plain"), int(Form::Plain));
+    m_form->addItem(tr("Cable wrap"), int(Form::CableWrap));
+    m_form->addItem(tr("Cable flag"), int(Form::Flag));
     m_form->setToolTip(tr("Cable wrap: winds around the cable — as long as the cable is "
                           "round, the text along the cable and repeated. Cable flag: folds "
                           "around the cable and sticks to itself — the text at both ends, "
@@ -596,32 +596,36 @@ QGroupBox *MainWindow::buildRunGroup()
     runForm->addRow(tr("Labels"), countRow);
 
     auto *dataRow = new QHBoxLayout;
-    auto *dataImport = new QPushButton(tr("Import …"));
-    m_dataInfo = new QLabel(tr("none"));
+    auto *dataImport = new QPushButton(tr("Open CSV/JSON …"));
+    m_dataInfo = new QLabel(tr("None"));
     m_dataInfo->setWordWrap(true);
     m_dataClear = new QPushButton(tr("Remove"));
     m_dataClear->setVisible(false);
-    auto *dataList = new QPushButton(tr("List …"));
+    auto *dataList = new QPushButton(tr("Type a list …"));
     dataList->setToolTip(tr("Type or paste the labels, one per line."));
     dataImport->setToolTip(tr("A CSV or JSON table; its columns become fields."));
-    auto *dataPaste = new QPushButton(tr("Paste"));
+    auto *dataPaste = new QPushButton(tr("Paste from spreadsheet"));
     dataPaste->setToolTip(tr("Cells copied from a spreadsheet, first row naming the "
                              "columns — or plain lines, taken as a list."));
     connect(dataImport, &QPushButton::clicked, this, &MainWindow::importData);
     connect(dataList, &QPushButton::clicked, this, &MainWindow::editList);
     connect(dataPaste, &QPushButton::clicked, this, &MainWindow::pasteData);
     connect(m_dataClear, &QPushButton::clicked, this, &MainWindow::clearData);
-    dataRow->addWidget(dataList);
-    dataRow->addWidget(dataImport);
-    dataRow->addWidget(dataPaste);
-    dataRow->addStretch(1);
-    dataRow->addWidget(m_dataClear);
-    runForm->addRow(tr("Data"), dataRow);
+    // Said in full the three no longer fit one row of the column.
+    dataRow->addWidget(dataList, 1);
+    dataRow->addWidget(dataImport, 1);
+    auto *dataRow2 = new QHBoxLayout;
+    dataRow2->addWidget(dataPaste, 1);
+    dataRow2->addWidget(m_dataClear);
+    auto *dataRows = new QVBoxLayout;
+    dataRows->addLayout(dataRow);
+    dataRows->addLayout(dataRow2);
+    runForm->addRow(tr("Data"), dataRows);
     runForm->addRow(m_dataInfo);
 
     m_cutEvery = new QComboBox;
-    m_cutEvery->addItem(tr("once, at the end"), 0);
-    m_cutEvery->addItem(tr("after every label"), 1);
+    m_cutEvery->addItem(tr("Once, at the end"), 0);
+    m_cutEvery->addItem(tr("After every label"), 1);
     m_cutEvery->setToolTip(tr("One strip cut once at its end wastes the least tape: every "
                               "cut costs the stretch between print head and cutter."));
     connect(m_cutEvery, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
@@ -1130,7 +1134,7 @@ void MainWindow::clearData()
     m_data = DataSet();
     m_rowOn.clear();
     m_dataSource.clear();
-    m_dataInfo->setText(tr("none"));
+    m_dataInfo->setText(tr("None"));
     m_dataClear->setVisible(false);
     m_rowsPanel->setVisible(false);
     {
@@ -1168,7 +1172,7 @@ void MainWindow::detectTape(bool quiet)
     if (m_demoMode || (m_worker && m_worker->isRunning()))
         return;
     if (!quiet) {
-        m_tapeStatus->setText(tr("asking the printer …"));
+        m_tapeStatus->setText(tr("Asking the printer …"));
         setTone(m_tapeStatus, Tone::Plain);
     }
     m_worker = new StatusWorker(m_config.device, this);
@@ -1210,8 +1214,10 @@ void MainWindow::updateStatusLabel()
 
     m_adopt->setVisible(mismatch && tapeIndex(m_detected) >= 0);
     if (mismatch) {
-        m_adopt->setText(tr("switch to %1 mm").arg(m_detected, 0, 'g', 3));
-        m_tapeStatus->setText(tr("⚠ loaded: %1 mm — selected: %2 mm")
+        m_adopt->setText(tapeIndex(m_detected) >= 0
+                             ? tr("Use loaded tape (%1)").arg(m_tape->itemText(tapeIndex(m_detected)))
+                             : QString());
+        m_tapeStatus->setText(tr("⚠ Loaded: %1 mm — selected: %2 mm")
                                   .arg(m_detected, 0, 'g', 3).arg(selected, 0, 'g', 3));
         setTone(m_tapeStatus, Tone::Caution);
     } else if (m_detected > 0) {
@@ -1265,7 +1271,7 @@ void MainWindow::doPrint()
     // Make sure the tape reading is fresh before committing material.
     if (!m_detectedAt.isValid() || m_detectedAt.elapsed() > FreshnessMs) {
         m_printPending = true;
-        setBusy(true, tr("checking the loaded tape …"));
+        setBusy(true, tr("Checking the loaded tape …"));
         detectTape(true);
         return;
     }
@@ -1558,8 +1564,8 @@ void MainWindow::artworkKindChanged()
                        static_cast<QWidget *>(m_artworkSide)})
         w->setVisible(!none);
     m_artworkData->setEnabled(!none);
-    m_artworkData->setPlaceholderText(isPicture ? tr("path to the picture")
-                                                : tr("content of the code"));
+    m_artworkData->setPlaceholderText(isPicture ? tr("Path to the picture")
+                                                : tr("Content of the code"));
     m_artworkSide->setEnabled(!none);
     if (isPicture && m_artworkData->text().isEmpty())
         chooseArtwork();
