@@ -576,8 +576,42 @@ void testTube()
     const InkBox box = inkBox(tube, l);
     const double pageMm = tube.pagePt() / PtPerMm;
     check(box.any && l.warnings.isEmpty(), "tube: text is laid out without complaint");
-    check(box.top >= (pageMm - 3.95) / 2 - 0.15 && box.bottom <= (pageMm + 3.95) / 2 + 0.15,
-          "tube: and stays inside the printable strip, centred on the page");
+    // Seen on the device (2026-12-12): a frame centred on the page came out
+    // above the middle of the tube. The tube runs 8 pins off the head's centre,
+    // as Brother's table has it, so the strip sits 8 dots (0.56 mm) further down.
+    const double shiftMm = 8 / 360.0 * 25.4;
+    checkNear(tube.printableTopPt() / PtPerMm, (pageMm - 3.95) / 2 + shiftMm, 0.01,
+              "tube: the printable strip starts 8 dots below the centred position");
+    check(box.top >= (pageMm - 3.95) / 2 + shiftMm - 0.15
+              && box.bottom <= (pageMm + 3.95) / 2 + shiftMm + 0.15,
+          "tube: text stays inside the printable strip, 8 dots off the page centre");
+    checkNear((box.top + box.bottom) / 2, pageMm / 2 + shiftMm, 0.15,
+              "tube: its ink is centred on the tube, not on the head");
+    Spec tapeL = tape;
+    tapeL.text = QStringLiteral("L1");
+    checkNear(tapeL.printableTopPt(), (tapeL.pagePt() - tapeL.printablePt()) / 2, 0.001,
+              "tube: tape stays where it was");
+
+    // No half cut on a tube, so the printer's blank leader (about 23 mm) stays
+    // on the piece and the text ends up at its far end. As much blank tube
+    // after the text puts it in the middle — for a single piece only.
+    checkNear(tubeTailPt({tube}), 23 * PtPerMm, 0.01, "tube: one label gets 23 mm of blank tube after it");
+    check(tubeTailPt({tapeL}) == 0, "tube: tape gets none");
+    check(tubeTailPt({tube, tube}) == 0, "tube: nor does a run of labels");
+    Spec twice = tube;
+    twice.copies = 2;
+    Spec bare = tube;
+    bare.tubeTail = false;
+    Spec uncut = tube;
+    uncut.autocut = false;
+    check(tubeTailPt({twice}) == 0 && tubeTailPt({bare}) == 0 && tubeTailPt({uncut}) == 0,
+          "tube: nor copies, nor a label that asked for none, nor one that is not cut off");
+    QTemporaryDir dir;
+    const PageSize page = writePdf(dir.filePath(QStringLiteral("t.pdf")), tube, l);
+    check(page.widthPt == 16 && page.heightPt == int(qRound(l.lengthPt + 23 * PtPerMm)),
+          "tube: the page sent is longer by that much");
+    check(writePdf(dir.filePath(QStringLiteral("b.pdf")), bare, l).heightPt == int(qRound(l.lengthPt)),
+          "tube: and as long as the label without it");
 
     const QueueOptions queue = parseQueueOptions(QStringLiteral(
         "Resolution/Resolution: *360dpi 360x180dpi 360x720dpi\n"

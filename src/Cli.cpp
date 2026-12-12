@@ -199,6 +199,9 @@ int cmdPrint(const QStringList &args)
                                 "at both ends, blank where it goes around the cable"),
                  QStringLiteral("mm")});
     p.addOption({QStringLiteral("no-cut"), QStringLiteral("do not cut automatically")});
+    p.addOption({QStringLiteral("no-tail"),
+                 QStringLiteral("heat-shrink tube: no blank tube after the label (it is "
+                                "there to put the text in the middle of the piece)")});
     p.addOption({QStringLiteral("image"), QStringLiteral("picture to place beside the text"),
                  QStringLiteral("file")});
     p.addOption({QStringLiteral("qr"), QStringLiteral("QR code with this content"),
@@ -302,6 +305,7 @@ int cmdPrint(const QStringList &args)
     spec.frame = p.isSet(QStringLiteral("frame"));
     spec.mirror = p.isSet(QStringLiteral("mirror"));
     spec.autocut = !p.isSet(QStringLiteral("no-cut"));
+    spec.tubeTail = !p.isSet(QStringLiteral("no-tail"));
     spec.cutEvery = p.isSet(QStringLiteral("cut-each")) ? 1 : 0;
     if (p.isSet(QStringLiteral("cut-every"))) {
         bool number = false;
@@ -505,10 +509,14 @@ int cmdPrint(const QStringList &args)
         return 1;
     }
     const Layout &layout = batch.layouts.first();
-    const QString size = QStringLiteral("%1 × %2 mm, font %3 pt")
+    QString size = QStringLiteral("%1 × %2 mm, font %3 pt")
                              .arg(batch.lengthPt() / PtPerMm, 0, 'f', 0)
                              .arg(width, 0, 'g', 3)
                              .arg(layout.sizePt, 0, 'f', 1);
+    const double tailPt = tubeTailPt(batch.specs);
+    if (tailPt > 0)
+        size += QStringLiteral(", then %1 mm blank to centre the text on the piece")
+                    .arg(tailPt / PtPerMm, 0, 'f', 0);
     const QString each = batch.size() > 1
                              ? QStringLiteral("%1 labels, each %2").arg(batch.size()).arg(size)
                              : size;

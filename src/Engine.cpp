@@ -187,6 +187,31 @@ double Spec::printablePt() const
     return dots / double(dpi) * 72.0;
 }
 
+double Spec::printableTopPt() const
+{
+    double top = (pagePt() - printablePt()) / 2;
+    // Brother's table for the 560-pin head puts every print area 8 pins off
+    // the head's centre; the driver centres the page on the head. On a 5.8 mm
+    // tube that showed: a centred frame came out above the middle, towards the
+    // top of the letters. Tape is left alone until it has been looked at too.
+    const Tape *tape = tapeFor(tapeMm);
+    const PrinterModel *printer = modelFor(model);
+    if (tape && tape->tube && printer && printer->headDots == 560)
+        top += 8 / double(printer->dpi) * 72.0;
+    return top;
+}
+
+double tubeTailPt(const QList<Spec> &specs)
+{
+    if (specs.size() != 1)
+        return 0;
+    const Spec &spec = specs.first();
+    const Tape *tape = tapeFor(spec.tapeMm);
+    if (!tape || !tape->tube || !spec.tubeTail || !spec.autocut || spec.copies > 1)
+        return 0;
+    return TubeLeaderMm * PtPerMm;
+}
+
 double Spec::headPt() const
 {
     const PrinterModel *printer = modelFor(model);
@@ -399,7 +424,7 @@ static Layout plainLayout(const Spec &spec)
     }
 
     // Centre the ink inside the printable strip, not on the tape as a whole.
-    const double safeTop = (spec.pagePt() - safeHeight) / 2;
+    const double safeTop = spec.printableTopPt();
 
     layout.font = buildFont(spec, size);
     layout.sizePt = size;
@@ -416,7 +441,7 @@ static Layout plainLayout(const Spec &spec)
 static void renderPlain(QPainter &painter, const Spec &spec, const Layout &layout)
 {
     const double margin = spec.marginMm * PtPerMm;
-    const double safeTop = (spec.pagePt() - spec.printablePt()) / 2;
+    const double safeTop = spec.printableTopPt();
 
     painter.setPen(QPen(Qt::black));
 
@@ -658,6 +683,7 @@ PageSize writePdf(const QString &path, const QList<Spec> &specs, const QList<Lay
     double hPt = 0;
     for (const Layout &layout : layouts)
         hPt = std::max(hPt, layout.lengthPt);
+    hPt += tubeTailPt(specs);
 
     QPdfWriter writer(path);
     writer.setResolution(600);

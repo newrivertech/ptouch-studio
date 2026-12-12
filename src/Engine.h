@@ -121,6 +121,9 @@ struct Spec {
     double marginMm = 3.0;
     double lineSpacing = 1.1;
     bool frame = false;
+    // Heat-shrink tube only: follow a single label with as much blank tube as
+    // the printer feeds ahead of it, so the text sits in the middle of the piece.
+    bool tubeTail = true;
     bool mirror = false;
     bool autocut = true;
     // Cuts within a run: 0 = one strip, cut once at its end; 1 = after every
@@ -153,6 +156,9 @@ struct Spec {
     QStringList lines() const;
     double tapePt() const;        // physical tape width
     double printablePt() const;   // height the print head can blacken
+    // Where that strip starts on the page. Centred — except on a tube, which
+    // does not run under the middle of the head.
+    double printableTopPt() const;
 
     // Width of the page handed to CUPS. Never wider than the print head: the
     // driver drops whatever exceeds it, and from one side only, which shifts the
@@ -200,7 +206,13 @@ void paintLabel(QPainter &painter, const Spec &spec, const Layout &layout, int d
 // Renders the label into a greyscale image — what a monochrome printer will get.
 QImage renderToImage(const Spec &spec, const Layout &layout, int dpi);
 
-// Writes a PDF whose page size matches the label exactly; returns it in points.
+// Blank tube to send after the label so that its text sits mid-piece: the
+// length of the printer's leader for one cut-off label on a tube, else 0.
+constexpr double TubeLeaderMm = 23.0;   // measured once: 37 mm piece, 14 mm label
+double tubeTailPt(const QList<Spec> &specs);
+
+// Writes a PDF whose page size matches the label — plus tubeTailPt() of blank
+// length at its end; returns it in points.
 struct PageSize { int widthPt; int heightPt; };
 PageSize writePdf(const QString &path, const Spec &spec, const Layout &layout);
 // Several labels as the pages of one document, all of the longest label's size.
