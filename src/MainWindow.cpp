@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
@@ -39,8 +40,10 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTableWidget>
@@ -53,6 +56,8 @@ namespace {
 constexpr int DefaultPollSeconds = 20;
 constexpr int FreshnessMs = 10000;    // how long a tape reading counts as current
 constexpr const char *PollSettingKey = "statusPollSeconds";
+constexpr const char *GeometryKey = "window/geometry";
+constexpr const char *SplitterKey = "window/splitter";
 }
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -77,13 +82,35 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         detectTape(true);
     });
 
-    auto *central = new QWidget;
-    auto *root = new QHBoxLayout(central);
-    root->addWidget(buildControls(), 0);
+    QWidget *controls = buildControls();
 
-    auto *right = new QVBoxLayout;
+    auto *rightPane = new QWidget;
+    auto *right = new QVBoxLayout(rightPane);
     m_preview = new PreviewWidget;
     right->addWidget(m_preview, 1);
+
+    // What the picture cannot say: the label's size, and what the job takes
+    // off the cassette. A label, not painted text, so it can be selected.
+    m_caption = new QLabel;
+    m_caption->setAlignment(Qt::AlignCenter);
+    m_caption->setWordWrap(true);
+    m_caption->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    right->addWidget(m_caption);
+
+    // A run has many labels and the preview one: which, is chosen below it.
+    m_previewNav = new QWidget;
+    auto *nav = new QHBoxLayout(m_previewNav);
+    nav->setContentsMargins(0, 0, 0, 0);
+    m_previewIndex = new QSpinBox;
+    m_previewIndex->setRange(1, 1);
+    m_previewIndex->setEnabled(false);
+    connect(m_previewIndex, &QSpinBox::valueChanged, this, &MainWindow::refresh);
+    nav->addStretch(1);
+    nav->addWidget(new QLabel(tr("Show label")));
+    nav->addWidget(m_previewIndex);
+    nav->addStretch(1);
+    m_previewNav->setVisible(false);
+    right->addWidget(m_previewNav);
 
     // The rows of an imported table or a typed list: which of them are printed,
     // and what they say. Edits stay in the window; the file is not touched.
@@ -121,7 +148,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     m_warning = new QLabel;
     m_warning->setWordWrap(true);
-    m_warning->setStyleSheet(QStringLiteral("color: #c0392b;"));
+    setTone(m_warning, Tone::Bad);
     right->addWidget(m_warning);
 
     m_progress = new QProgressBar;
@@ -135,6 +162,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_pdfButton = new QPushButton(tr("Save as PDF …"));
     m_printButton = new QPushButton(tr("Print"));
     m_printButton->setDefault(true);
+    // The one button that spends tape: bigger than its neighbour, and with the
+    // desktop's own printer icon where the theme has one.
+    m_printButton->setIcon(QIcon::fromTheme(QStringLiteral("document-print")));
+    m_pdfButton->setIcon(QIcon::fromTheme(QStringLiteral("document-save-as")));
+    m_printButton->setMinimumHeight(m_printButton->sizeHint().height() + 8);
+    m_printButton->setMinimumWidth(150);
+    m_printButton->setToolTip(tr("Print (Ctrl+P or Ctrl+Return)"));
     connect(m_pdfButton, &QPushButton::clicked, this, &MainWindow::savePdf);
     connect(m_printButton, &QPushButton::clicked, this, &MainWindow::doPrint);
     buttons->addStretch(1);
@@ -148,16 +182,41 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     buttons->addWidget(m_printButton);
     right->addLayout(buttons);
 
-    root->addLayout(right, 1);
-    setCentralWidget(central);
+    m_splitter = new QSplitter(Qt::Horizontal);
+    m_splitter->addWidget(controls);
+    m_splitter->addWidget(rightPane);
+    m_splitter->setStretchFactor(0, 0);
+    m_splitter->setStretchFactor(1, 1);
+    m_splitter->setCollapsible(0, false);
+    m_splitter->setCollapsible(1, false);
+    m_splitter->setSizes({controls->minimumWidth() + 20, 1040 - controls->minimumWidth() - 20});
+    setCentralWidget(m_splitter);
 
     // Actions are created and connected separately: the addAction() overload
     // taking a functor only exists from Qt 6.3 onwards.
     auto *menu = menuBar()->addMenu(tr("&Printer"));
+    QAction *printAction = menu->addAction(tr("&Print"));
+    printAction->setShortcut(QKeySequence::Print);
+    connect(printAction, &QAction::triggered, this, &MainWindow::doPrint);
+    QAction *pdfAction = menu->addAction(tr("Save as PDF …"));
+    pdfAction->setShortcut(QKeySequence::Save);
+    connect(pdfAction, &QAction::triggered, this, &MainWindow::savePdf);
+    menu->addSeparator();
     QAction *setupAction = menu->addAction(tr("&Setup …"));
     connect(setupAction, &QAction::triggered, this, &MainWindow::openSetup);
     QAction *checkAction = menu->addAction(tr("Check tape &now"));
+    checkAction->setShortcut(QKeySequence::Refresh);
     connect(checkAction, &QAction::triggered, this, [this] { detectTape(false); });
+
+    // Return alone is a new line in the text; with Ctrl it prints, so a label
+    // can be typed and sent without leaving the keyboard.
+    for (const QKeySequence &keys : {QKeySequence(Qt::CTRL | Qt::Key_Return),
+                                     QKeySequence(Qt::CTRL | Qt::Key_Enter)}) {
+        auto *go = new QShortcut(keys, this);
+        connect(go, &QShortcut::activated, this, &MainWindow::doPrint);
+    }
+    auto *list = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_L), this);
+    connect(list, &QShortcut::activated, this, &MainWindow::editList);
 
     // Every check opens the Bluetooth connection and closes it again, and some
     // desktops announce each of those with a notification and a sound. So the
@@ -185,6 +244,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     }
     menu->addSeparator();
     QAction *quitAction = menu->addAction(tr("&Quit"));
+    quitAction->setShortcut(QKeySequence::Quit);
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
     m_templateMenu = menuBar()->addMenu(tr("&Templates"));
@@ -225,6 +285,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     applyQueueOptions(queueOptions(m_config.printer));
     restoreSettings();
+    artworkKindChanged();           // rows that do not apply start hidden
+    {
+        // Where the window and its divider were left. Keys of their own: the
+        // label settings beside them are older and stay as they are.
+        const QSettings s;
+        const QByteArray geometry = s.value(QString::fromLatin1(GeometryKey)).toByteArray();
+        if (!geometry.isEmpty())
+            restoreGeometry(geometry);
+        const QByteArray split = s.value(QString::fromLatin1(SplitterKey)).toByteArray();
+        if (!split.isEmpty())
+            m_splitter->restoreState(split);
+    }
+    // Ready to type: the example text is selected, so the first key replaces it.
+    m_text->setFocus();
+    m_text->selectAll();
     m_building = false;
     m_detectedAt.start();
     refresh();
@@ -407,7 +482,9 @@ QGroupBox *MainWindow::buildArtworkGroup()
             this, &MainWindow::artworkKindChanged);
     artForm->addRow(tr("Kind"), m_artworkKind);
 
-    auto *artRow = new QHBoxLayout;
+    m_artworkRow = new QWidget;
+    auto *artRow = new QHBoxLayout(m_artworkRow);
+    artRow->setContentsMargins(0, 0, 0, 0);
     m_artworkData = new QLineEdit;
     m_artworkData->setPlaceholderText(tr("content of the code"));
     m_artworkBrowse = new QPushButton(tr("Choose …"));
@@ -415,13 +492,15 @@ QGroupBox *MainWindow::buildArtworkGroup()
     connect(m_artworkBrowse, &QPushButton::clicked, this, &MainWindow::chooseArtwork);
     artRow->addWidget(m_artworkData, 1);
     artRow->addWidget(m_artworkBrowse);
-    artForm->addRow(tr("Content"), artRow);
+    m_artworkRowLabel = new QLabel(tr("Content"));
+    artForm->addRow(m_artworkRowLabel, m_artworkRow);
 
     m_artworkSide = new QComboBox;
     m_artworkSide->addItem(tr("Left"), int(Spec::Side::Left));
     m_artworkSide->addItem(tr("Right"), int(Spec::Side::Right));
     connect(m_artworkSide, &QComboBox::currentIndexChanged, this, &MainWindow::refresh);
-    artForm->addRow(tr("Side"), m_artworkSide);
+    m_artworkSideLabel = new QLabel(tr("Side"));
+    artForm->addRow(m_artworkSideLabel, m_artworkSide);
     return artGroup;
 }
 
@@ -540,12 +619,6 @@ QGroupBox *MainWindow::buildRunGroup()
     runForm->addRow(tr("Data"), dataRow);
     runForm->addRow(m_dataInfo);
 
-    m_previewIndex = new QSpinBox;
-    m_previewIndex->setRange(1, 1);
-    m_previewIndex->setEnabled(false);
-    connect(m_previewIndex, &QSpinBox::valueChanged, this, &MainWindow::refresh);
-    runForm->addRow(tr("Show label"), m_previewIndex);
-
     m_cutEvery = new QComboBox;
     m_cutEvery->addItem(tr("once, at the end"), 0);
     m_cutEvery->addItem(tr("after every label"), 1);
@@ -588,7 +661,7 @@ QGroupBox *MainWindow::buildPrinterGroup()
 QWidget *MainWindow::buildControls()
 {
     auto *box = new QWidget;
-    box->setFixedWidth(350);
+    box->setMinimumWidth(350);
     auto *v = new QVBoxLayout(box);
 
     v->addWidget(buildTapeGroup());
@@ -607,7 +680,8 @@ QWidget *MainWindow::buildControls()
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFixedWidth(box->width() + scroll->verticalScrollBar()->sizeHint().width());
+    // No fixed width: the divider beside it decides, down to what the rows need.
+    scroll->setMinimumWidth(box->minimumWidth() + scroll->verticalScrollBar()->sizeHint().width());
     return scroll;
 }
 
@@ -658,6 +732,7 @@ void MainWindow::refresh()
     m_size->setEnabled(!pattern.autoSize);
     m_length->setEnabled(!pattern.autoLength);
     m_cable->setEnabled(pattern.form != Form::Plain);
+    m_cable->setVisible(pattern.form != Form::Plain);   // a flat label has no cable
     m_cutEvery->setEnabled(pattern.autocut);
     m_chain->setEnabled(pattern.autocut);
 
@@ -694,6 +769,7 @@ void MainWindow::refresh()
         m_previewIndex->setSuffix(m_batch.size() > 1 ? tr(" of %1").arg(m_batch.size())
                                                      : QString());
         m_previewIndex->setEnabled(m_batch.size() > 1);
+        m_previewNav->setVisible(m_batch.size() > 1);
     }
     const int shown = std::clamp(m_previewIndex->value() - 1, 0, std::max(0, m_batch.size() - 1));
     m_spec = m_batch.specs.value(shown, pattern);
@@ -701,10 +777,82 @@ void MainWindow::refresh()
 
     m_warning->setText((m_batch.errors + m_batch.warnings).join(tr("  ·  ")));
     m_preview->setLabel(m_spec, m_layout);
+    updateCaption();
     if (!m_job->running())
-        m_printButton->setText(m_batch.size() > 1 ? tr("Print %1 labels").arg(m_batch.size())
-                                                  : tr("Print"));
+        m_printButton->setText(printButtonText());
     storeSettings();
+}
+
+// "Print", how many, and what it costs: the tape is the thing being spent.
+QString MainWindow::printButtonText() const
+{
+    const QString what = m_batch.size() > 1 ? tr("Print %1 labels").arg(m_batch.size())
+                                            : tr("Print");
+    const TapeUse use = tapeUse(m_batch);
+    if (use.labels == 0 || !m_batch.errors.isEmpty())
+        return what;
+    return tr("%1 · %2 mm").arg(what).arg(use.totalMm(), 0, 'f', 0);
+}
+
+void MainWindow::updateCaption()
+{
+    QString text = tr("%1 × %2 mm · font %3 pt · printable %4 mm")
+                       .arg(m_layout.lengthPt / PtPerMm, 0, 'f', 0)
+                       .arg(m_spec.tapeMm, 0, 'g', 3)
+                       .arg(m_layout.sizePt, 0, 'f', 1)
+                       .arg(m_spec.printablePt() / PtPerMm, 0, 'f', 1);
+    const TapeUse use = tapeUse(m_batch);
+    if (use.labels > 0 && m_batch.errors.isEmpty()) {
+        const QString labels = use.labels > 1
+                                   ? tr("%1 labels × %2 mm").arg(use.labels).arg(use.labelMm, 0, 'f', 0)
+                                   : tr("%1 mm label").arg(use.labelMm, 0, 'f', 0);
+        QString line;
+        if (use.tube) {
+            QStringList parts = {tr("%1 mm blank leader").arg(use.leaderMm, 0, 'f', 0), labels};
+            if (use.tailMm > 0)
+                parts << tr("%1 mm blank").arg(use.tailMm, 0, 'f', 0);
+            line = tr("Tube used: %1 = %2 mm").arg(parts.join(tr(" + ")))
+                       .arg(use.totalMm(), 0, 'f', 0);
+            line += use.leaderJoined ? tr(" — one piece, the leader stays on it")
+                                     : tr(" — the leader is cut off first, then each label");
+        } else {
+            // The leader on tape was measured between 13 and 24 mm; no figure
+            // is better than one that is sometimes wrong by a centimetre.
+            line = use.labels > 1
+                       ? tr("Tape used: %1 = %2 mm, plus the printer's blank leader")
+                             .arg(labels).arg(use.totalMm(), 0, 'f', 0)
+                       : tr("Tape used: %1 mm, plus the printer's blank leader")
+                             .arg(use.totalMm(), 0, 'f', 0);
+        }
+        text += QLatin1Char('\n') + line;
+    }
+    m_caption->setText(text);
+}
+
+void MainWindow::setTone(QLabel *label, Tone tone)
+{
+    if (!label)
+        return;
+    label->setProperty("tone", int(tone));
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+    QColor colour = palette().color(QPalette::WindowText);
+    switch (tone) {
+    case Tone::Good:    colour = dark ? QColor(0x6f, 0xd9, 0x8f) : QColor(0x1a, 0x73, 0x3e); break;
+    case Tone::Caution: colour = dark ? QColor(0xf2, 0xb8, 0x5c) : QColor(0x8f, 0x5a, 0x06); break;
+    case Tone::Bad:     colour = dark ? QColor(0xf2, 0x8b, 0x82) : QColor(0xb3, 0x26, 0x1e); break;
+    case Tone::Plain:   break;
+    }
+    QPalette p = palette();
+    p.setColor(QPalette::WindowText, colour);
+    label->setPalette(p);
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    QSettings s;
+    s.setValue(QString::fromLatin1(GeometryKey), saveGeometry());
+    s.setValue(QString::fromLatin1(SplitterKey), m_splitter->saveState());
+    QMainWindow::closeEvent(event);
 }
 
 void MainWindow::importData()
@@ -1021,7 +1169,7 @@ void MainWindow::detectTape(bool quiet)
         return;
     if (!quiet) {
         m_tapeStatus->setText(tr("asking the printer …"));
-        m_tapeStatus->setStyleSheet(QString());
+        setTone(m_tapeStatus, Tone::Plain);
     }
     m_worker = new StatusWorker(m_config.device, this);
     connect(m_worker, &StatusWorker::ready, this, &MainWindow::statusArrived);
@@ -1065,11 +1213,11 @@ void MainWindow::updateStatusLabel()
         m_adopt->setText(tr("switch to %1 mm").arg(m_detected, 0, 'g', 3));
         m_tapeStatus->setText(tr("⚠ loaded: %1 mm — selected: %2 mm")
                                   .arg(m_detected, 0, 'g', 3).arg(selected, 0, 'g', 3));
-        m_tapeStatus->setStyleSheet(QStringLiteral("color: #b9770e;"));
+        setTone(m_tapeStatus, Tone::Caution);
     } else if (m_detected > 0) {
         m_tapeStatus->setText(tr("✓ %1 mm, %2, ready")
                                   .arg(m_detected, 0, 'g', 3).arg(m_status.mediaType));
-        m_tapeStatus->setStyleSheet(QStringLiteral("color: #1e8449;"));
+        setTone(m_tapeStatus, Tone::Good);
     } else if (!m_status.error.isEmpty() || !m_status.errors.isEmpty()) {
         const QString message = m_status.errors.isEmpty()
                                     ? m_status.error
@@ -1079,7 +1227,7 @@ void MainWindow::updateStatusLabel()
         m_tapeStatus->setText(m_status.reportsError()
             ? tr("✗ %1 — switch the printer off and on again").arg(message)
             : tr("✗ %1").arg(message));
-        m_tapeStatus->setStyleSheet(QStringLiteral("color: #c0392b;"));
+        setTone(m_tapeStatus, Tone::Bad);
     }
 }
 
@@ -1089,9 +1237,7 @@ void MainWindow::setBusy(bool busy, const QString &message)
     m_pdfButton->setEnabled(!busy);
     m_progress->setVisible(busy);
     m_cancelButton->setVisible(busy);
-    m_printButton->setText(busy ? tr("Printing …")
-                                : m_batch.size() > 1 ? tr("Print %1 labels").arg(m_batch.size())
-                                                     : tr("Print"));
+    m_printButton->setText(busy ? tr("Printing …") : printButtonText());
     if (busy && !message.isEmpty())
         statusBar()->showMessage(message);
     else if (!busy)
@@ -1111,8 +1257,8 @@ void MainWindow::doPrint()
                                       [](const Layout &l) { return l.overflow; });
     if (overflow
         && QMessageBox::question(this, tr("Text too long"),
-                                 QStringLiteral("The text does not fit the chosen length "
-                                                "and will be cut off.\nPrint anyway?"))
+                                 tr("The text does not fit the chosen length "
+                                    "and will be cut off.\nPrint anyway?"))
                != QMessageBox::Yes)
         return;
 
@@ -1135,11 +1281,11 @@ void MainWindow::confirmAndPrint()
         QMessageBox box(this);
         box.setIcon(QMessageBox::Warning);
         box.setWindowTitle(tr("Wrong tape width"));
-        box.setText(QStringLiteral("The printer holds %1 mm tape, the label is laid out "
-                                   "for %2 mm.")
+        box.setText(tr("The printer holds %1 mm tape, the label is laid out "
+                       "for %2 mm.")
                         .arg(m_detected, 0, 'g', 3).arg(selected, 0, 'g', 3));
-        box.setInformativeText(QStringLiteral("Printers usually refuse labels whose tape "
-                                              "width does not match."));
+        box.setInformativeText(tr("Printers usually refuse labels whose tape "
+                                  "width does not match."));
         QPushButton *adopt = box.addButton(
             tr("Switch to %1 mm").arg(m_detected, 0, 'g', 3),
             QMessageBox::AcceptRole);
@@ -1157,9 +1303,9 @@ void MainWindow::confirmAndPrint()
                                     ? m_status.error
                                     : m_status.errors.join(tr(", "));
         if (QMessageBox::question(this, tr("Printer not ready"),
-                                  QStringLiteral("%1\n\nSubmit the job anyway? It will be "
-                                                 "printed as soon as the printer is "
-                                                 "reachable again.").arg(message),
+                                  tr("%1\n\nSubmit the job anyway? It will be "
+                                     "printed as soon as the printer is "
+                                     "reachable again.").arg(message),
                                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
             != QMessageBox::Yes)
             return;
@@ -1173,7 +1319,7 @@ void MainWindow::confirmAndPrint()
                tr("Print %1 labels of %2 mm each — about %3 mm of tape?")
                    .arg(labels)
                    .arg(m_batch.lengthPt() / PtPerMm, 0, 'f', 0)
-                   .arg(labels * m_batch.lengthPt() / PtPerMm, 0, 'f', 0))
+                   .arg(tapeUse(m_batch).totalMm(), 0, 'f', 0))
                != QMessageBox::Yes)
         return;
 
@@ -1406,6 +1552,11 @@ void MainWindow::artworkKindChanged()
     const bool isPicture = kind == -1;
     const bool none = kind == int(CodeType::None);
     m_artworkBrowse->setVisible(isPicture);
+    // With nothing to place there is nothing to ask about it.
+    for (QWidget *w : {m_artworkRow, static_cast<QWidget *>(m_artworkRowLabel),
+                       static_cast<QWidget *>(m_artworkSideLabel),
+                       static_cast<QWidget *>(m_artworkSide)})
+        w->setVisible(!none);
     m_artworkData->setEnabled(!none);
     m_artworkData->setPlaceholderText(isPicture ? tr("path to the picture")
                                                 : tr("content of the code"));
@@ -1499,6 +1650,12 @@ void MainWindow::changeEvent(QEvent *event)
         && m_poll && !m_job->running() && m_detectedAt.isValid()
         && m_detectedAt.elapsed() > std::max(5, m_pollSeconds) * 1000LL) {
         detectTape(true);
+    }
+    // A new desktop theme: the colours that say something are picked per theme.
+    if (event->type() == QEvent::PaletteChange && !m_building) {
+        for (QLabel *label : {m_tapeStatus, m_warning})
+            if (label)
+                setTone(label, Tone(label->property("tone").toInt()));
     }
     QMainWindow::changeEvent(event);
 }

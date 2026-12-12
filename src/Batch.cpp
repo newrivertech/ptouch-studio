@@ -395,4 +395,25 @@ Batch buildBatch(const Spec &pattern, const DataSet &data, const RunOptions &opt
     return batch;
 }
 
+TapeUse tapeUse(const Batch &batch)
+{
+    TapeUse use;
+    if (batch.specs.isEmpty() || batch.layouts.isEmpty())
+        return use;
+    const Spec &spec = batch.specs.first();
+    use.labels = batch.size() == 1 ? std::max(1, spec.copies) : batch.size();
+    use.labelMm = batch.lengthPt() / PtPerMm;
+    const Tape *tape = tapeFor(spec.tapeMm);
+    use.tube = tape && tape->tube;
+    if (use.tube) {
+        use.leaderMm = TubeLeaderMm;
+        use.leaderKnown = true;
+        // lpArguments(): one label goes out uncut, a run is cut between its
+        // labels only where that was asked for.
+        use.leaderJoined = !(spec.autocut && use.labels > 1 && spec.cutEvery == 1);
+        use.tailMm = tubeTailPt(batch.specs) / PtPerMm;
+    }
+    return use;
+}
+
 } // namespace ptouch

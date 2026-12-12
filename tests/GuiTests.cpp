@@ -18,12 +18,18 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QGroupBox>
 #include <QDialog>
 #include <QDoubleSpinBox>
 #include <QEventLoop>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenuBar>
+#include <QScrollArea>
+#include <QSettings>
+#include <QSplitter>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -88,7 +94,136 @@ struct MainWindowTest {
     static void printerOptions(MainWindow &w, const QString &shot);
     static void direction(MainWindow &w, const QString &shot);
     static void cableShapes(MainWindow &w, const QString &shot);
+    static void atStart(MainWindow &w);
+    static void quickWins(MainWindow &w, const QString &shot, const QString &darkShot);
 };
+
+// Before anything has been touched: where the cursor is, what is on show.
+void MainWindowTest::atStart(MainWindow &w)
+{
+    check(w.focusWidget() == w.m_text && w.m_text->textCursor().hasSelection(),
+          "Start: the cursor is in the text, the example selected to be typed over");
+    check(!w.m_artworkRow->isVisibleTo(&w) && !w.m_artworkSide->isVisibleTo(&w)
+              && !w.m_artworkRowLabel->isVisibleTo(&w) && !w.m_artworkSideLabel->isVisibleTo(&w),
+          "Start: with no picture or code, nothing asks for its content or side");
+    check(!w.m_previewNav->isVisibleTo(&w), "Start: one label, so no choice of which to show");
+}
+
+void MainWindowTest::quickWins(MainWindow &w, const QString &shot, const QString &darkShot)
+{
+    w.clearData();
+    w.m_runCount->setValue(1);
+    w.m_copies->setValue(1);
+    w.m_form->setCurrentIndex(w.m_form->findData(int(Form::Plain)));
+    w.m_direction->setCurrentIndex(w.m_direction->findData(int(Direction::Along)));
+    w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(0));
+    w.m_cut->setChecked(true);
+
+    // Keys: print, save, check the tape — in the menu, where they can be found.
+    QList<QKeySequence> keys;
+    for (QAction *menu : w.menuBar()->actions())
+        if (menu->menu())
+            for (QAction *a : menu->menu()->actions())
+                keys << a->shortcut();
+    check(keys.contains(QKeySequence(QKeySequence::Print)) && keys.contains(QKeySequence(QKeySequence::Save))
+              && keys.contains(QKeySequence(QKeySequence::Refresh)),
+          "Keys: Print, Save as PDF and Check tape have their shortcuts in the menu");
+
+    // The divider: the column of controls is no longer a fixed width.
+    check(w.m_splitter && w.m_splitter->count() == 2
+              && w.m_splitter->widget(0)->maximumWidth() > 2000
+              && w.m_splitter->widget(0)->minimumWidth() >= 350,
+          "Divider: the controls can be made wider, and not narrower than their rows");
+    QCloseEvent closing;
+    w.closeEvent(&closing);
+    check(!QSettings().value(QStringLiteral("window/geometry")).toByteArray().isEmpty()
+              && !QSettings().value(QStringLiteral("window/splitter")).toByteArray().isEmpty(),
+          "Window: its size and the divider are kept on closing");
+
+    // Rows that do not apply are not there.
+    w.m_artworkKind->setCurrentIndex(w.m_artworkKind->findData(int(CodeType::Code128)));
+    w.m_artworkData->setText(QStringLiteral("SW-07"));
+    check(w.m_artworkRow->isVisibleTo(&w) && w.m_artworkSide->isVisibleTo(&w),
+          "Code: choosing a barcode brings its content and side");
+    w.m_artworkData->clear();
+    w.m_artworkKind->setCurrentIndex(w.m_artworkKind->findData(int(CodeType::None)));
+    check(!w.m_artworkRow->isVisibleTo(&w), "Code: and 'none' takes them away again");
+    check(!w.m_cable->isVisibleTo(&w), "Shape: a plain label shows no cable diameter");
+    w.m_form->setCurrentIndex(w.m_form->findData(int(Form::Flag)));
+    check(w.m_cable->isVisibleTo(&w), "Shape: a cable flag does");
+    w.m_form->setCurrentIndex(w.m_form->findData(int(Form::Plain)));
+
+    // What the job costs: under the preview and on the button.
+    w.m_text->setPlainText(QStringLiteral("SW-07"));
+    w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
+    const int tapeLabel = int(qRound(w.m_layout.lengthPt / PtPerMm));
+    check(w.m_caption->text().contains(QStringLiteral("12 mm"))
+              && w.m_caption->text().contains(QStringLiteral("Tape used"))
+              && w.m_caption->text().contains(QStringLiteral("leader")),
+          "Caption: on tape, the label's size and that a leader comes on top");
+    check(w.m_printButton->text().contains(QStringLiteral("%1 mm").arg(tapeLabel)),
+          "Caption: the Print button says how much tape");
+
+    w.m_tape->setCurrentIndex(w.m_tape->findData(5.8));
+    const int tubeLabel = int(qRound(w.m_layout.lengthPt / PtPerMm));
+    check(w.m_caption->text().contains(QStringLiteral("23 mm blank leader"))
+              && w.m_caption->text().contains(QStringLiteral("= %1 mm").arg(23 + tubeLabel))
+              && w.m_caption->text().contains(QStringLiteral("one piece")),
+          "Caption: on a tube, leader + label = the piece that comes out");
+    check(w.m_printButton->text().contains(QStringLiteral("%1 mm").arg(23 + tubeLabel)),
+          "Caption: and the button counts the leader in");
+    w.m_runCount->setValue(3);
+    check(w.m_previewNav->isVisibleTo(&w) && w.m_previewIndex->isEnabled()
+              && w.m_caption->text().contains(QStringLiteral("3 labels"))
+              && w.m_printButton->text().contains(QLatin1Char('3')),
+          "Run: three labels - their count in the caption, and a choice of which to show");
+    w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(1));
+    check(w.m_caption->text().contains(QStringLiteral("cut off first")),
+          "Run: cut after every label, the caption says the tube's leader is cut off");
+    w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(0));
+    w.m_runCount->setValue(1);
+    check(!w.m_previewNav->isVisibleTo(&w), "Run: back to one label, the choice goes");
+
+    // Colours that mean something follow the theme.
+    w.m_detected = 12.0;
+    w.updateStatusLabel();                       // 5.8 selected, 12 loaded: a caution
+    const QColor onLight = w.m_tapeStatus->palette().color(QPalette::WindowText);
+    if (!shot.isEmpty()) {
+        w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
+        w.m_text->setPlainText(QStringLiteral("Fuse box\nF3 16 A"));
+        w.m_detected = 12.0;
+        w.m_status.mediaType = QStringLiteral("laminated");
+        w.updateStatusLabel();
+        spin(100);
+        w.grab().save(shot);
+        w.m_tape->setCurrentIndex(w.m_tape->findData(5.8));
+        w.updateStatusLabel();
+    }
+    QPalette night = w.palette();
+    night.setColor(QPalette::Window, QColor(0x2a, 0x2e, 0x32));
+    night.setColor(QPalette::WindowText, QColor(0xfc, 0xfc, 0xfc));
+    night.setColor(QPalette::Base, QColor(0x1b, 0x1e, 0x20));
+    night.setColor(QPalette::Text, QColor(0xfc, 0xfc, 0xfc));
+    night.setColor(QPalette::Button, QColor(0x31, 0x36, 0x3b));
+    night.setColor(QPalette::ButtonText, QColor(0xfc, 0xfc, 0xfc));
+    night.setColor(QPalette::Mid, QColor(0x55, 0x5a, 0x5f));
+    const QPalette day = QApplication::palette();
+    QApplication::setPalette(night);
+    spin(50);
+    const QColor onDark = w.m_tapeStatus->palette().color(QPalette::WindowText);
+    check(onLight.lightness() < 110 && onDark.lightness() > 150 && onLight != onDark,
+          "Colours: the tape warning is dark on a light desktop and light on a dark one");
+    check(w.m_warning->palette().color(QPalette::WindowText).lightness() > 150,
+          "Colours: and so is the warning under the preview");
+    if (!darkShot.isEmpty()) {
+        spin(100);
+        w.grab().save(darkShot);
+    }
+    QApplication::setPalette(day);
+    spin(50);
+    w.m_detected = 0;
+    w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
+}
 
 void MainWindowTest::listOfLabels(MainWindow &w)
 {
@@ -488,6 +623,7 @@ int main(int argc, char *argv[])
     window.show();
     spin(1500);   // the start-up check and what it opens
 
+    MainWindowTest::atStart(window);
     MainWindowTest::listOfLabels(window);
     MainWindowTest::rowsTable(window);
     MainWindowTest::paste(window);
@@ -496,6 +632,8 @@ int main(int argc, char *argv[])
     MainWindowTest::printerOptions(window, argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString());
     MainWindowTest::direction(window, argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString());
     MainWindowTest::cableShapes(window, argc > 3 ? QString::fromLocal8Bit(argv[3]) : QString());
+    MainWindowTest::quickWins(window, argc > 4 ? QString::fromLocal8Bit(argv[4]) : QString(),
+                              argc > 5 ? QString::fromLocal8Bit(argv[5]) : QString());
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;

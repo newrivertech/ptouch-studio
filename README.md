@@ -219,6 +219,16 @@ is the length of the whole label, so the labels of a run still share one. On the
 command line: `--cable-wrap 6` and `--flag 6`, the number being the diameter in
 millimetres. Checked as PDFs, not yet on a cable.
 
+**The window.** The cursor starts in the text with the example selected, so a
+label is typed straight away. **Ctrl+P** or **Ctrl+Return** prints, **Ctrl+S**
+saves the PDF, **Ctrl+L** opens the list of labels and **F5** asks the printer
+which tape is loaded. The divider between the controls and the preview can be
+dragged; its place and the window's size are remembered. Under the preview stands
+what the job takes off the cassette, and the Print button repeats the total. On
+a heat-shrink tube that includes the 23 mm of blank tube the printer feeds ahead
+of every job, which stays on the piece; on tape the printer's leader comes on top
+of the figure shown. With a run, the label on show is chosen under the preview.
+
 **Cutting.** Under **Run of labels**, *Cut* decides where a run is severed: once
 at its end, or after every label (`--cut-each`). The **Printer** group appears
 when the queue offers more: *Half cut* scores the tape but not its backing

@@ -77,6 +77,23 @@ struct Batch {
     double lengthPt() const { return layouts.isEmpty() ? 0 : layouts.first().lengthPt; }
 };
 
+// What a job takes off the cassette, as far as that is known.
+struct TapeUse {
+    int labels = 0;             // pieces of print: labels times copies
+    double labelMm = 0;         // each; a job has one page size
+    // The blank feed ahead of every job. Pinned down for tubes (TubeLeaderMm);
+    // on tape it was measured between 13 and 24 mm and is left out of the sum.
+    double leaderMm = 0;
+    bool leaderKnown = false;
+    // Tube: the leader is part of the first piece — unless every label is cut
+    // off, then the printer severs it first and it is waste.
+    bool leaderJoined = false;
+    double tailMm = 0;          // blank after a single tube label, where asked for
+    bool tube = false;
+    double totalMm() const { return leaderMm + labels * labelMm + tailMm; }
+};
+TapeUse tapeUse(const Batch &batch);
+
 // One label per row of `data` (or `count` labels when there is none), laid out
 // with the settings of `pattern`. A job has one page size, so every label of a
 // run gets the length of the longest one.

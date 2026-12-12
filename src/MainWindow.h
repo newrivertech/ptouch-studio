@@ -22,6 +22,7 @@ class QProgressBar;
 class QPushButton;
 class QLineEdit;
 class QSpinBox;
+class QSplitter;
 class QTableWidget;
 class QTableWidgetItem;
 class QTimer;
@@ -42,6 +43,7 @@ public:
 
 protected:
     void changeEvent(QEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void refresh();
@@ -86,6 +88,12 @@ private:
     QGroupBox *buildPrinterGroup();
     Spec collectSpec() const;
     void updateStatusLabel();
+    // Colours that say something, picked to stay readable on a light and on a
+    // dark desktop; set through the palette and renewed when the theme changes.
+    enum class Tone { Plain, Good, Caution, Bad };
+    void setTone(QLabel *label, Tone tone);
+    void updateCaption();           // the line under the preview: size and tape use
+    QString printButtonText() const;
     void confirmAndPrint();
     void setBusy(bool busy, const QString &message = QString());
     void restoreSettings();
@@ -107,6 +115,9 @@ private:
     QString m_textBeforeList;   // label text the list's "{label}" replaced
 
     PreviewWidget *m_preview = nullptr;
+    QSplitter *m_splitter = nullptr;
+    QLabel *m_caption = nullptr;      // under the preview: label size, tape use
+    QWidget *m_previewNav = nullptr;  // which label of a run is on show
     QPlainTextEdit *m_text = nullptr;
     QPushButton *m_symbolButton = nullptr;
     QPushButton *m_fieldButton = nullptr;
@@ -150,6 +161,9 @@ private:
     QLineEdit *m_artworkData = nullptr;
     QPushButton *m_artworkBrowse = nullptr;
     QComboBox *m_artworkSide = nullptr;
+    QWidget *m_artworkRow = nullptr;      // content field and its button
+    QLabel *m_artworkRowLabel = nullptr;
+    QLabel *m_artworkSideLabel = nullptr;
     QLabel *m_warning = nullptr;
     QPushButton *m_printButton = nullptr;
     QPushButton *m_cancelButton = nullptr;

@@ -645,6 +645,52 @@ void testTube()
           "tube: tape keeps its half cut and its resolution");
 }
 
+void testTapeUse()
+{
+    // The figures the window shows beside Print. Tube: as seen on a PT-P950NW,
+    // 2026-12-12 — 23 mm of leader on every job, part of the piece unless each
+    // label is cut off.
+    Spec tube;
+    tube.model = QStringLiteral("PT-P950NW");
+    tube.tapeMm = 5.8;
+    tube.text = QStringLiteral("L1");
+    Batch one = buildBatch(tube, DataSet(), RunOptions());
+    TapeUse use = tapeUse(one);
+    const double label = one.lengthPt() / PtPerMm;
+    check(use.tube && use.labels == 1 && use.leaderKnown && use.leaderJoined,
+          "tape use: one tube label keeps the leader on the piece");
+    checkNear(use.totalMm(), 23 + label, 0.01, "tape use: leader and label");
+
+    tube.tubeTail = true;
+    use = tapeUse(buildBatch(tube, DataSet(), RunOptions()));
+    checkNear(use.totalMm(), 23 + label + 23, 0.01, "tape use: and the blank tail, where asked for");
+    tube.tubeTail = false;
+
+    RunOptions three;
+    three.count = 3;
+    tube.text = QStringLiteral("L{n}");
+    Batch run = buildBatch(tube, DataSet(), three);
+    use = tapeUse(run);
+    check(use.labels == 3 && use.leaderJoined, "tape use: a tube run is one strip behind one leader");
+    checkNear(use.totalMm(), 23 + 3 * run.lengthPt() / PtPerMm, 0.01, "tape use: leader once, then the labels");
+    tube.cutEvery = 1;
+    use = tapeUse(buildBatch(tube, DataSet(), three));
+    check(!use.leaderJoined, "tape use: cut after every label, the tube's leader is cut off as waste");
+    checkNear(use.totalMm(), 23 + 3 * run.lengthPt() / PtPerMm, 0.01, "tape use: and costs the same tube");
+
+    Spec tape;
+    tape.model = QStringLiteral("PT-P950NW");
+    tape.tapeMm = 12.0;
+    tape.text = QStringLiteral("Fuse box");
+    tape.copies = 2;
+    const Batch copies = buildBatch(tape, DataSet(), RunOptions());
+    use = tapeUse(copies);
+    check(!use.tube && use.labels == 2 && !use.leaderKnown,
+          "tape use: copies count as labels; the leader on tape is not pinned down");
+    checkNear(use.totalMm(), 2 * copies.lengthPt() / PtPerMm, 0.01, "tape use: so the sum is the labels alone");
+    check(tapeUse(Batch()).labels == 0 && tapeUse(Batch()).totalMm() == 0, "tape use: nothing for no label");
+}
+
 void testArtwork()
 {
     // A barcode has to be sized by module width, not by available space: below
@@ -1446,6 +1492,7 @@ int main(int argc, char *argv[])
     QTemporaryDir dir;
     testTapeTable();
     testAutoSizeFillsTape();
+    testTapeUse();
     testFrameLeavesRoomForText();
     testMultiLineShrinks();
     testFixedLength();
