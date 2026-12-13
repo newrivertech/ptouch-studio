@@ -188,19 +188,22 @@ table does not have stops the run before anything is printed. Every label of a r
 is as long as its longest one. `--pdf` writes the whole run, one page per label,
 to look at first.
 
-The graphical interface has the same under **Run of labels**: the number of labels
-and where `{n}` starts, **Type a list …** to type or paste the labels one per line (`|`
-starts a new line within a label), **Open CSV/JSON …** for a CSV or JSON table, **Paste from spreadsheet**
-for cells copied from a spreadsheet (first row naming the columns; plain lines are
-taken as a list), and a selector to page through the labels in the preview. A list arrives in the text as
-the field `{label}`, so `Room {label}` puts the same word in front of every entry.
+The graphical interface has the same on the **Run** tab, which asks where the
+labels come from: *This text* (one label), *A counter* (how many, where `{n}`
+starts and its step), *A typed list* (**Type a list …**: the labels one per
+line, `|` starts a new line within a label) or *A table* (**Open CSV/JSON …**,
+or **Paste from spreadsheet** for copied cells, first row naming the columns;
+plain lines are taken as a list). *Copies of each* repeats every label. The
+rows of a list or table appear below, and ◀ ▶ under the preview page through
+the labels. A list arrives in the text as the field `{label}`, so
+`Room {label}` puts the same word in front of every entry.
 
 **Insert field …** beside the text lists the fields that can be used — the counter,
 date and time, and the columns of whatever is loaded — and puts the chosen one at
-the cursor. A field the data does not have is named in red under the preview as
+the cursor. A field the data does not have is named in a bar under the preview as
 soon as it is typed.
 
-**Text direction.** *Direction* in the text group turns the text: **across the
+**Text direction.** *Direction* in the row under the text turns the text: **across the
 tape** gives the whole block a quarter turn, so its lines run from edge to edge —
 sized to span the tape, a word then makes a label only a line or two long, which
 suits binder spines, cable ends and wide tape. **Stacked letters** sets the
@@ -209,7 +212,7 @@ automatic size the widest letter fills the tape, which makes long labels on wide
 tape — set a size to keep them short. On the command line: `--vertical` and
 `--stacked`.
 
-**Labels for cables.** *Shape* in the label group, with the cable's diameter
+**Labels for cables.** *Shape* on the **Cable** tab, with the cable's diameter
 beside it, makes two kinds. A **cable wrap** winds around the cable: it is as long
 as the cable is round, the text runs along the cable and repeats as often as it
 fits, so it can be read from any side; around a thin cable it appears once and
@@ -219,15 +222,24 @@ is the length of the whole label, so the labels of a run still share one. On the
 command line: `--cable-wrap 6` and `--flag 6`, the number being the diameter in
 millimeters. Checked as PDFs, not yet on a cable.
 
-**The window.** The cursor starts in the text with the example selected, so a
-label is typed straight away. **Ctrl+P** or **Ctrl+Return** prints, **Ctrl+S**
-saves the PDF, **Ctrl+L** opens the list of labels and **F5** asks the printer
-which tape is loaded. The divider between the controls and the preview can be
-dragged; its place and the window's size are remembered. Under the preview stands
-what the job takes off the cassette, and the Print button repeats the total. On
-a heat-shrink tube that includes the 23 mm of blank tube the printer feeds ahead
-of every job, which stays on the piece; on tape the printer's leader comes on top
-of the figure shown. With a run, the label on show is chosen under the preview.
+**The window**, top to bottom: a tool bar with **Print** (it says how many
+labels and how many millimeters), **Save as PDF …**, **Templates**, the
+preview's zoom and, at the right, what the printer reports and the tape the
+label is laid out for; the preview across the full width; a row with *Comes out
+as*, what the job takes off the cassette, and ◀ ▶ for the labels of a run; the
+text with one row for how it looks; and four tabs - **Label** (length, a QR
+code, barcode or picture, margins, frame, mirror), **Cable**, **Run** and
+**Printer**. The cursor starts in the text with the example selected, so a label
+is typed straight away. **Ctrl+P** or **Ctrl+Return** prints, **Ctrl+S** saves
+the PDF, **Ctrl+L** opens the list of labels and **F5** asks the printer which
+tape is loaded. The divider between preview and text can be dragged; its place
+and the window's size are remembered. When the printer holds another tape than
+the label is laid out for, a bar under the preview says so and offers **Use
+loaded tape**; what is wrong with the label itself (text too long, a field
+nobody fills) appears the same way. On a heat-shrink tube the tape use includes
+the 23 mm of blank tube the printer feeds ahead of every job; on tape the
+printer's leader comes on top of the figure shown. A run is confirmed before
+printing only when it is long (more than 12 labels or half a meter).
 
 **The preview** shows the job as it will lie on the bench: a ruler in
 millimeters, the blank leader hatched, every label of a run in a row, a dashed
@@ -236,17 +248,22 @@ the tape. A click on a label of a run puts it on show. **Fit** shows the whole
 strip (a long run keeps a readable height and scrolls), **1:1** the tape's real
 size as near as the screen's figures allow, **+** and **−** or Ctrl with the mouse
 wheel zoom. The tape and text are drawn in the cassette's colors as the printer
-reports them; *Colors* in the tape group picks them by hand - needed for
+reports them; *Colors in the preview* on the **Printer** tab picks them by hand - needed for
 heat-shrink tube, which the printer reports as white whatever its color, and
 while the printer is off. On a tube the leader is the 23 mm that were measured;
 on tape it is drawn at a nominal length and marked "13–24 mm", the range seen.
 When the printer holds another width than the label is laid out for, that width
 is outlined over the tape.
 
-**Cutting.** Under **Run of labels**, *Cut* decides where a run is severed: once
-at its end, or after every label (`--cut-each`). The **Printer** group appears
-when the queue offers more: *Half cut* scores the tape but not its backing
-(`--no-half-cut` switches it off), and *Resolution* picks one of the queue's
+**Cutting.** *Comes out as*, under the preview, is one choice for it: **one
+strip, cut once at the end**; **one strip, scored to peel apart** - the half
+cut, which scores the tape but not its backing, offered where the queue has it
+and never for a tube (`--no-half-cut` switches it off); **separate pieces**, cut
+after every label (`--cut-each`); or **not cut**, which leaves the label in the
+printer (`--no-cut`, with the warning given there). On a heat-shrink tube
+*Center the text on the piece* (Label tab, `--center-on-piece`) follows a single
+label with as much blank tube as the leader ahead of it. The **Printer** tab
+shows what else the queue offers: *Resolution* picks one of the queue's
 print resolutions (`--resolution standard|high|draft`): high is finer along the
 tape and helps small text and codes. What a queue offers differs by
 model — `lpoptions -p <queue> -l` lists it — and nothing it lacks is offered or

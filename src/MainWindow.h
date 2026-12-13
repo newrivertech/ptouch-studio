@@ -10,6 +10,8 @@
 #include "Printer.h"
 #include "Status.h"
 
+class QAction;
+class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -23,6 +25,9 @@ class QPushButton;
 class QLineEdit;
 class QSpinBox;
 class QSplitter;
+class QStackedWidget;
+class QTabWidget;
+class QFrame;
 class QTableWidget;
 class QTableWidgetItem;
 class QTimer;
@@ -78,20 +83,29 @@ private:
     void useTable(const DataSet &data, const QString &source);
     void leaveList();
     void fillTable();
-    QWidget *buildControls();
-    // One per group of the column, in its order.
-    QGroupBox *buildTapeGroup();
-    QGroupBox *buildTextGroup();
-    QGroupBox *buildArtworkGroup();
-    QGroupBox *buildLabelGroup();
-    QGroupBox *buildRunGroup();
-    QGroupBox *buildPrinterGroup();
+    // The window, top to bottom.
+    void buildToolBar();
+    QWidget *buildPreviewArea();
+    QWidget *buildEditor();
+    QWidget *buildLabelTab();
+    QWidget *buildCableTab();
+    QWidget *buildRunTab();
+    QWidget *buildPrinterTab();
+    // "Comes out as": one choice standing for cut, cut between and half cut.
+    enum ComesOut { ComesStrip, ComesScored, ComesPieces, ComesUncut };
+    void rebuildComesOut();
+    void syncComesOut();
+    void comesOutChosen(int index);
+    // Where the labels of a run come from, as the Run tab's radio buttons say.
+    enum RunMode { RunSingle, RunCounter, RunList, RunTable };
+    void runModeChosen(int mode);
+    void syncRunMode();
     Spec collectSpec() const;
     void updateStatusLabel();
     // Colours that say something, picked to stay readable on a light and on a
     // dark desktop; set through the palette and renewed when the theme changes.
     enum class Tone { Plain, Good, Caution, Bad };
-    void setTone(QLabel *label, Tone tone);
+    void setTone(QWidget *labelOrBar, Tone tone);
     void updatePreviewColours();    // the cassette's, or the ones picked by hand
     void updateCaption();           // the line under the preview: size and tape use
     QString printButtonText() const;
@@ -119,6 +133,20 @@ private:
     QSplitter *m_splitter = nullptr;
     QLabel *m_caption = nullptr;      // under the preview: label size, tape use
     QWidget *m_previewNav = nullptr;  // which label of a run is on show
+    QComboBox *m_comesOut = nullptr;  // how the job is cut; see ComesOut
+    QFrame *m_tapeBar = nullptr;      // another tape in the printer, with the fix
+    QLabel *m_mismatch = nullptr;
+    QFrame *m_warnBar = nullptr;      // what is wrong with the label
+    QTabWidget *m_tabs = nullptr;
+    QWidget *m_tabLabel = nullptr;
+    QWidget *m_tabCable = nullptr;
+    QWidget *m_tabRun = nullptr;
+    QWidget *m_tabPrinter = nullptr;
+    QButtonGroup *m_runMode = nullptr;
+    QStackedWidget *m_runStack = nullptr;
+    QCheckBox *m_tubeTail = nullptr;  // tube: blank after the label, text mid-piece
+    QAction *m_cancelAction = nullptr;
+    QLabel *m_cutEveryLabel = nullptr;
     QPlainTextEdit *m_text = nullptr;
     QPushButton *m_symbolButton = nullptr;
     QPushButton *m_fieldButton = nullptr;

@@ -17,6 +17,8 @@
 #include "PreviewWidget.h"
 
 #include <QApplication>
+#include <QButtonGroup>
+#include <QStackedWidget>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
@@ -31,6 +33,7 @@
 #include <QScrollArea>
 #include <QSettings>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -141,6 +144,74 @@ void MainWindowTest::strip(MainWindow &w, const QString &shot)
     check(w.m_previewIndex->value() == 2 && w.m_spec.text.startsWith(QStringLiteral("W2")),
           "Strip: clicking it puts it on show");
 
+    // "Comes out as" stands for the three cut settings.
+    w.applyQueueOptions(parseQueueOptions(QStringLiteral(
+        "HalfCut/Half Cut (Crack & Peel): *True False\nAutoCut/Auto Cut: *True False\n")));
+    check(w.m_comesOut->findData(MainWindow::ComesScored) < 0,
+          "Comes out as: a tube is never scored, whatever the queue can do");
+    w.m_comesOut->setCurrentIndex(w.m_comesOut->findData(MainWindow::ComesStrip));
+    w.comesOutChosen(w.m_comesOut->currentIndex());
+    check(w.m_cut->isChecked() && w.m_cutEvery->currentData().toInt() == 0
+              && w.m_previewIndex->value() == 2 && !pv->strip().leaderWaste,
+          "Comes out as: one strip - cut once, the leader stays on");
+    w.m_comesOut->setCurrentIndex(w.m_comesOut->findData(MainWindow::ComesUncut));
+    w.comesOutChosen(w.m_comesOut->currentIndex());
+    check(!w.m_cut->isChecked() && !pv->strip().cutAtEnd, "Comes out as: not cut at all");
+    w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
+    check(w.m_comesOut->findData(MainWindow::ComesScored) >= 0,
+          "Comes out as: on tape the queue's half cut is on offer");
+    w.m_comesOut->setCurrentIndex(w.m_comesOut->findData(MainWindow::ComesScored));
+    w.comesOutChosen(w.m_comesOut->currentIndex());
+    check(w.m_cut->isChecked() && w.m_halfCut->isChecked() && w.collectSpec().halfCut
+              && w.m_cutEvery->currentData().toInt() == 0,
+          "Comes out as: scored to peel apart is the half cut");
+    w.m_comesOut->setCurrentIndex(w.m_comesOut->findData(MainWindow::ComesStrip));
+    w.comesOutChosen(w.m_comesOut->currentIndex());
+    check(!w.collectSpec().halfCut, "Comes out as: one plain strip switches it off");
+    w.m_halfCut->setChecked(true);
+    check(w.m_comesOut->currentData().toInt() == MainWindow::ComesScored,
+          "Comes out as: and it follows the settings when a template changes them");
+    w.m_comesOut->setCurrentIndex(w.m_comesOut->findData(MainWindow::ComesPieces));
+    w.comesOutChosen(w.m_comesOut->currentIndex());
+    check(w.m_cutEvery->currentData().toInt() == 1, "Comes out as: separate pieces cuts after every label");
+    w.m_tape->setCurrentIndex(w.m_tape->findData(5.8));
+
+    // Centering on the piece: a tube's single label only.
+    w.m_tabs->setCurrentWidget(w.m_tabLabel);
+    check(w.m_tubeTail->isVisibleTo(&w) && !w.m_tubeTail->isEnabled(),
+          "Center on the piece: offered for a tube, but not for a run");
+    w.m_runCount->setValue(1);
+    w.m_tubeTail->setChecked(true);
+    check(w.m_tubeTail->isEnabled() && w.collectSpec().tubeTail && pv->strip().parts.size() == 3
+              && w.m_caption->text().contains(QStringLiteral("23 mm blank")),
+          "Center on the piece: one label gets its blank tail, in the picture and the sum");
+    w.m_tubeTail->setChecked(false);
+    w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
+    check(!w.m_tubeTail->isVisibleTo(&w), "Center on the piece: not there for tape");
+    w.m_tape->setCurrentIndex(w.m_tape->findData(5.8));
+    w.m_runCount->setValue(3);
+
+    // Where the labels come from.
+    w.m_tabs->setCurrentWidget(w.m_tabRun);
+    check(w.m_runMode->checkedId() == MainWindow::RunCounter && w.m_runCount->isVisibleTo(&w),
+          "Run: a count above one is 'a counter', its fields on show");
+    w.runModeChosen(MainWindow::RunSingle);
+    check(w.m_runCount->value() == 1 && w.m_batch.size() == 1 && !w.m_runCount->isVisibleTo(&w),
+          "Run: 'this text' is one label again");
+    w.runModeChosen(MainWindow::RunCounter);
+    check(w.m_runCount->value() == 2 && w.m_batch.size() == 2, "Run: 'a counter' starts with two");
+    w.useList(QStringLiteral("Kitchen\nHall"));
+    check(w.m_runMode->checkedId() == MainWindow::RunList && w.m_dataClear->isVisibleTo(&w),
+          "Run: a typed list says so, and can be removed");
+    w.runModeChosen(MainWindow::RunCounter);
+    check(w.m_data.rows.isEmpty() && w.m_runMode->checkedId() == MainWindow::RunCounter,
+          "Run: choosing the counter takes the list away");
+    w.m_text->setPlainText(QStringLiteral("W{n} BK/LB"));
+    w.m_runCount->setValue(3);
+    w.m_previewIndex->setValue(2);
+    w.m_comesOut->setCurrentIndex(w.m_comesOut->findData(MainWindow::ComesPieces));
+    w.comesOutChosen(w.m_comesOut->currentIndex());
+
     // How close to look.
     const double fit = pv->pixelsPerMm();
     pv->zoomActual();
@@ -234,17 +305,17 @@ void MainWindowTest::quickWins(MainWindow &w, const QString &shot, const QString
           "Keys: Print, Save as PDF and Check tape have their shortcuts in the menu");
 
     // The divider: the column of controls is no longer a fixed width.
-    check(w.m_splitter && w.m_splitter->count() == 2
-              && w.m_splitter->widget(0)->maximumWidth() > 2000
-              && w.m_splitter->widget(0)->minimumWidth() >= 350,
-          "Divider: the controls can be made wider, and not narrower than their rows");
+    check(w.m_splitter && w.m_splitter->count() == 2 && w.m_splitter->orientation() == Qt::Vertical
+              && !w.m_splitter->isCollapsible(0) && !w.m_splitter->isCollapsible(1),
+          "Divider: the preview above, the text and tabs below, neither can be folded away");
     QCloseEvent closing;
     w.closeEvent(&closing);
     check(!QSettings().value(QStringLiteral("window/geometry")).toByteArray().isEmpty()
-              && !QSettings().value(QStringLiteral("window/splitter")).toByteArray().isEmpty(),
+              && !QSettings().value(QStringLiteral("window/divider")).toByteArray().isEmpty(),
           "Window: its size and the divider are kept on closing");
 
     // Rows that do not apply are not there.
+    w.m_tabs->setCurrentWidget(w.m_tabLabel);
     w.m_artworkKind->setCurrentIndex(w.m_artworkKind->findData(int(CodeType::Code128)));
     w.m_artworkData->setText(QStringLiteral("SW-07"));
     check(w.m_artworkRow->isVisibleTo(&w) && w.m_artworkSide->isVisibleTo(&w),
@@ -252,6 +323,7 @@ void MainWindowTest::quickWins(MainWindow &w, const QString &shot, const QString
     w.m_artworkData->clear();
     w.m_artworkKind->setCurrentIndex(w.m_artworkKind->findData(int(CodeType::None)));
     check(!w.m_artworkRow->isVisibleTo(&w), "Code: and 'none' takes them away again");
+    w.m_tabs->setCurrentWidget(w.m_tabCable);
     check(!w.m_cable->isVisibleTo(&w), "Shape: a plain label shows no cable diameter");
     w.m_form->setCurrentIndex(w.m_form->findData(int(Form::Flag)));
     check(w.m_cable->isVisibleTo(&w), "Shape: a cable flag does");
@@ -300,9 +372,12 @@ void MainWindowTest::quickWins(MainWindow &w, const QString &shot, const QString
         w.updateStatusLabel();
         spin(100);
         w.grab().save(shot);
-        // The groups below the fold of a small window, each on its own.
-        w.m_dataInfo->parentWidget()->grab().save(shot + QStringLiteral(".run.png"));
-        w.m_margin->parentWidget()->grab().save(shot + QStringLiteral(".label.png"));
+        for (int tab = 1; tab < w.m_tabs->count(); ++tab) {
+            w.m_tabs->setCurrentIndex(tab);
+            spin(60);
+            w.grab().save(shot + QStringLiteral(".tab%1.png").arg(tab));
+        }
+        w.m_tabs->setCurrentWidget(w.m_tabLabel);
         w.m_tape->setCurrentIndex(w.m_tape->findData(5.8));
         w.updateStatusLabel();
     }
@@ -541,9 +616,11 @@ void MainWindowTest::cancel(MainWindow &w)
     w.m_text->setPlainText(QStringLiteral("x"));
     check(!w.m_cancelButton->isVisibleTo(&w), "no Cancel button while nothing prints");
     w.m_job->start(w.m_batch.specs, w.m_batch.layouts, QStringLiteral("no-such-queue"));
+    spin(30);    // a tool bar shows and hides its widgets when it is next laid out
     check(w.m_cancelButton->isVisibleTo(&w) && !w.m_printButton->isEnabled(),
           "a running job offers Cancel and holds Print back");
     w.m_cancelButton->click();
+    spin(30);
     check(cancelled && !w.m_job->running(), "Cancel takes the job out of the queue");
     check(!w.m_cancelButton->isVisibleTo(&w) && w.m_printButton->isEnabled()
               && w.statusBar()->currentMessage().contains(QStringLiteral("Canceled")),
@@ -568,7 +645,13 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
     // which model the window believes in is decided here.
     w.m_config.model.clear();
 
+    w.m_tabs->setCurrentWidget(w.m_tabPrinter);
+    // Not whatever cassette is in the printer: a tube is never scored.
+    w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
     w.applyQueueOptions(QueueOptions());
+    check(w.m_comesOut->findData(MainWindow::ComesScored) < 0
+              && w.m_comesOut->findData(MainWindow::ComesPieces) >= 0,
+          "a queue that offers nothing: one strip or separate pieces, nothing scored");
     check(!w.m_printerGroup->isVisibleTo(&w) && w.m_cutEvery->count() == 2,
           "a queue that offers nothing shows no printer options");
     Spec s = w.collectSpec();
@@ -579,9 +662,9 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
     // every N labels.
     qunsetenv("PTOUCH_EXPERIMENTAL");
     w.applyQueueOptions(big);
-    check(w.m_printerGroup->isVisibleTo(&w) && w.m_halfCut->isVisibleTo(&w)
+    check(w.m_printerGroup->isVisibleTo(&w) && w.m_comesOut->findData(MainWindow::ComesScored) >= 0
               && !w.m_chain->isVisibleTo(&w) && w.m_cutEvery->count() == 2
-              && w.m_resolution->isVisibleTo(&w),
+              && !w.m_cutEvery->isVisibleTo(&w) && w.m_resolution->isVisibleTo(&w),
           "by default: half cut and resolution, no chain printing, no cut every N");
     w.m_config.model = QStringLiteral("PT-P950NW");
     w.applyQueueOptions(big);
@@ -592,8 +675,9 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
     // With the switch for trying things out, everything the queue lists.
     qputenv("PTOUCH_EXPERIMENTAL", "1");
     w.applyQueueOptions(big);
-    check(w.m_printerGroup->isVisibleTo(&w) && w.m_halfCut->isVisibleTo(&w)
-              && w.m_chain->isVisibleTo(&w) && w.m_resolution->isVisibleTo(&w),
+    check(w.m_printerGroup->isVisibleTo(&w) && w.m_comesOut->findData(MainWindow::ComesScored) >= 0
+              && w.m_chain->isVisibleTo(&w) && w.m_cutEvery->isVisibleTo(&w)
+              && w.m_resolution->isVisibleTo(&w),
           "a PT-P950NW queue offers half cut, chain printing and resolution");
     check(w.m_cutEvery->count() == 10 && w.m_resolution->count() == 3
               && w.m_resolution->itemText(0).contains(QStringLiteral("standard"))
@@ -621,7 +705,7 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
 
     // Another printer: what it lacks goes away, what it has stays as chosen.
     w.applyQueueOptions(small);
-    check(w.m_printerGroup->isVisibleTo(&w) && !w.m_halfCut->isVisibleTo(&w)
+    check(w.m_printerGroup->isVisibleTo(&w) && w.m_comesOut->findData(MainWindow::ComesScored) < 0
               && !w.m_resolution->isVisibleTo(&w) && w.m_chain->isVisibleTo(&w)
               && w.m_chain->isChecked(),
           "a PT-P710BT queue keeps chain printing and drops the rest");

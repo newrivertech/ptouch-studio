@@ -445,11 +445,6 @@ void PreviewWidget::paintCanvas(QPainter &p, const QRect &clip)
         p.setBrush(Qt::NoBrush);
         const double outlineTop = top + (tapeH - loadedH) / 2;
         p.drawRect(QRectF(x0 - 4, outlineTop, totalW + 8, loadedH));
-        p.setPen(caution);
-        // Clear of the ruler, whichever of the two is the wider.
-        p.drawText(QRectF(x0, std::min(outlineTop, top - RulerHeight) - 18, totalW + 200, 14),
-                   Qt::AlignLeft | Qt::AlignVCenter,
-                   tr("the printer holds %1 mm").arg(m_loadedMm, 0, 'g', 3));
     }
 }
 
