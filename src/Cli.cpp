@@ -134,6 +134,16 @@ Cable labels (give the cable's diameter in mm):
   --flag 6          folds around the cable and sticks to itself: the text at
                     both ends, the cable's circumference blank between them
 
+Heat-shrink tube (PT-P900 series; seen on a PT-P950NW with 5.8 mm tube):
+  Every job starts with 23 mm of blank tube. One label keeps it: leader and
+  label are one piece, the text at its far end.
+  --center-on-piece 23 mm of blank tube after the label as well, so the text
+                    sits in the middle of the piece. For a single label
+  Several labels (--count, --data) come out as one strip behind one leader, to
+  be cut apart by hand; with --cut-each the leader is cut off first, as waste,
+  and then every label. No half cut on a tube. Small type loses detail:
+  -s 9 or larger. For wire markers:  -s 10 -m 1.5 --data wires.csv "{text}"
+
 Cutting and resolution (what the printer's queue offers; lpoptions -l lists it):
   --no-cut          no cut at all, not even at the end: the label stays in the
                     printer (feed-and-cut button). Like chain printing below,

@@ -169,6 +169,30 @@ ptouch-studio print --frame "Test"
 If that is visibly off, please open an issue with the model designation and the
 tape width — the table lives in `src/Engine.cpp`.
 
+## A blank piece comes out before the label (heat-shrink tube)
+
+That is the printer's leader: the 23 mm of tube between print head and cutter,
+which nothing can be printed on. A tube has no backing for a half cut, so the
+leader is either part of the piece or cut off whole.
+
+- One label keeps it by default: one piece, blank first, the text at the end.
+  `--center-on-piece` (in the window: *Center the text on the piece*, Label tab)
+  adds as much blank tube after the text.
+- A run cut after every label (`--cut-each`; *Separate pieces*) has the leader
+  cut off first. To lose nothing, let the run come out as one strip - the
+  default - and cut the labels apart by hand: one leader for the whole job,
+  attached to the first label.
+
+On tape the same leader is there (13 to 24 mm were measured on a PT-P950NW),
+parted from the first label by the half cut.
+
+## The window takes long to appear, or the desktop calls it unresponsive
+
+Seen with a network printer that had switched itself off: every question to it
+ran into its timeout while the window waited. Fixed in the build that follows
+0.3.0.r35; the window now opens at once and says a moment later, at the right of
+the tool bar, that the printer does not answer.
+
 ## Wrong driver
 
 After setup, check which PPD is in use:

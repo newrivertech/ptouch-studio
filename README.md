@@ -313,9 +313,41 @@ Tape widths: 3.5 / 6 / 9 / 12 / 18 / 24 mm.
 series: a loaded tube is recognized by the media type the printer reports — the
 width alone says "6 mm" for a 5.8 mm tube — and laid out inside its narrower
 printable strip (3.95 mm on 5.8 mm, per Brother's raster command reference). A
-tube goes out without half cut and at the standard resolution. Prepared from the
-documentation and the driver's output; not yet printed on a tube. The 3:1 tubes
+tube goes out without half cut and at the standard resolution. The 3:1 tubes
 are named when loaded but not printed on, for lack of their reported widths.
+
+Printed on a PT-P950NW with 5.8 mm tube (black on yellow); the other 2:1 widths
+use Brother's figures and have not been on the machine. What was seen there:
+
+- **The leader.** Every job starts with 23 mm of blank tube - what lies between
+  print head and cutter. A tube has no backing to score, so nothing parts the
+  leader from the label except a full cut.
+- **One label** goes out without that cut: leader and label are one piece, the
+  text at its far end. A 14 mm label makes a 37 mm piece. *Center the text on
+  the piece* (Label tab; `--center-on-piece`) follows the label with another
+  23 mm of blank tube, so the text sits in the middle.
+- **Several labels in one job** come out as one strip behind a single leader,
+  to be cut apart by hand - the way that wastes no tube. Cut after every label
+  (*Separate pieces*; `--cut-each`), the printer severs the leader first, as a
+  blank piece, and then each label: tidy pieces for 23 mm of waste per job.
+- **Across the tube** the print is moved 8 dots (0.56 mm) from where the
+  driver would put it: the tube does not run under the middle of the print
+  head, and a centered frame came out off to one side without that.
+- **Small type** loses detail on a tube: at 6 pt (letters 1.5 mm tall) parts of
+  the strokes went missing; 9 to 10 pt and larger printed well.
+- **Its color** is not known to the printer - a tube is reported as "white"
+  whatever it is - so the preview's colors are picked by hand on the Printer tab.
+
+A recipe for wire markers, two or twenty in one strip:
+
+```sh
+printf 'text\nDOME FEED BK/LB\nMAP LAMPS LG/OG\n' > wires.csv
+ptouch-studio print --pdf wires.pdf -s 10 -m 1.5 --data wires.csv "{text}"   # look first
+ptouch-studio print -s 10 -m 1.5 --data wires.csv "{text}"
+```
+
+Every label of a run is as long as its longest, so texts of similar length waste
+the least. In the window the same is the **Run** tab with *A typed list*.
 
 ## How it works
 
