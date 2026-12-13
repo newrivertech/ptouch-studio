@@ -193,6 +193,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
 
     buildToolBar();
+    buildOptions();
     applyQueueOptions(queueOptions(m_config.printer));
     restoreSettings();
     artworkKindChanged();           // rows that do not apply start hidden
@@ -990,43 +991,137 @@ void MainWindow::syncRunMode()
     m_dataInfo->setVisible(hasData);
 }
 
+// Every option of a label once: the widget that holds it, the Spec field it
+// fills, and the names it is stored under - at the top level of the settings
+// (what the window was left with) and inside a template. The two sets of names
+// differ here and there ("size" and "sizePt", "cut" and "autocut") because they
+// grew apart; they are kept as they are, so that what older versions wrote
+// still loads. Whoever adds an option adds one entry here, and collecting,
+// applying, storing and restoring follow.
+void MainWindow::buildOptions()
+{
+    const auto flag = [this](const char *setting, const char *templ, QCheckBox *box,
+                             bool Spec::*field) {
+        m_options << Option{setting, templ,
+                            [box] { return QVariant(box->isChecked()); },
+                            [box](const QVariant &v) { box->setChecked(v.toBool()); },
+                            [field](const Spec &spec) { return QVariant(spec.*field); },
+                            [field](Spec &spec, const QVariant &v) { spec.*field = v.toBool(); }};
+    };
+    const auto number = [this](const char *setting, const char *templ, QDoubleSpinBox *box,
+                               double Spec::*field) {
+        m_options << Option{setting, templ,
+                            [box] { return QVariant(box->value()); },
+                            [box](const QVariant &v) { box->setValue(v.toDouble()); },
+                            [field](const Spec &spec) { return QVariant(spec.*field); },
+                            [field](Spec &spec, const QVariant &v) { spec.*field = v.toDouble(); }};
+    };
+    // A choice whose entries carry the value as their data. Something the box
+    // does not hold (a template from another printer) falls back to its first.
+    const auto choice = [this](const char *setting, const char *templ, QComboBox *box,
+                               std::function<QVariant(const Spec &)> get,
+                               std::function<void(Spec &, const QVariant &)> set) {
+        m_options << Option{setting, templ,
+                            [box] { return box->currentData(); },
+                            [box](const QVariant &v) {
+                                box->setCurrentIndex(std::max(0, box->findData(v)));
+                            },
+                            std::move(get), std::move(set)};
+    };
+
+    // The tape is not among the settings the window comes back with - the
+    // printer says what is loaded - but a template names its own. Picking it
+    // from a template counts as picking it by hand.
+    m_options << Option{nullptr, "tapeMm",
+                        [this] { return m_tape->currentData(); },
+                        [this](const QVariant &v) {
+                            if (tapeIndex(v.toDouble()) < 0)
+                                return;
+                            m_manualTape = true;
+                            m_settingTape = true;
+                            m_tape->setCurrentIndex(tapeIndex(v.toDouble()));
+                            m_settingTape = false;
+                        },
+                        [](const Spec &spec) { return QVariant(spec.tapeMm); },
+                        [](Spec &spec, const QVariant &v) { spec.tapeMm = v.toDouble(); }};
+    m_options << Option{"font", "family",
+                        [this] { return QVariant(m_font->currentFont().family()); },
+                        [this](const QVariant &v) { m_font->setCurrentFont(QFont(v.toString())); },
+                        [](const Spec &spec) { return QVariant(spec.family); },
+                        [](Spec &spec, const QVariant &v) { spec.family = v.toString(); }};
+    flag("bold", "bold", m_bold, &Spec::bold);
+    flag("italic", "italic", m_italic, &Spec::italic);
+    flag("autoSize", "autoSize", m_autoSize, &Spec::autoSize);
+    number("size", "sizePt", m_size, &Spec::sizePt);
+    choice("align", "align", m_align,
+           [](const Spec &spec) { return QVariant(int(spec.align)); },
+           [](Spec &spec, const QVariant &v) { spec.align = Align(std::clamp(v.toInt(), 0, 2)); });
+    choice("direction", "direction", m_direction,
+           [](const Spec &spec) { return QVariant(int(spec.direction)); },
+           [](Spec &spec, const QVariant &v) {
+               spec.direction = Direction(std::clamp(v.toInt(), 0, 2));
+           });
+    choice("form", "form", m_form,
+           [](const Spec &spec) { return QVariant(int(spec.form)); },
+           [](Spec &spec, const QVariant &v) { spec.form = Form(std::clamp(v.toInt(), 0, 2)); });
+    number("cableMm", "cableMm", m_cable, &Spec::cableMm);
+    flag("autoLength", "autoLength", m_autoLength, &Spec::autoLength);
+    number("length", "lengthMm", m_length, &Spec::lengthMm);
+    number("margin", "marginMm", m_margin, &Spec::marginMm);
+    number("lineSpacing", "lineSpacing", m_lineSpacing, &Spec::lineSpacing);
+    flag("frame", "frame", m_frame, &Spec::frame);
+    // Mirrored and the number of copies belong to one job, not to the next
+    // time the window opens: a template keeps them, the settings do not.
+    flag(nullptr, "mirror", m_mirror, &Spec::mirror);
+    m_options << Option{nullptr, "copies",
+                        [this] { return QVariant(m_copies->value()); },
+                        [this](const QVariant &v) { m_copies->setValue(v.toInt()); },
+                        [](const Spec &spec) { return QVariant(spec.copies); },
+                        [](Spec &spec, const QVariant &v) { spec.copies = v.toInt(); }};
+    flag("cut", "autocut", m_cut, &Spec::autocut);
+    choice("cutEvery", "cutEvery", m_cutEvery,
+           [](const Spec &spec) { return QVariant(spec.cutEvery); },
+           [](Spec &spec, const QVariant &v) { spec.cutEvery = v.toInt(); });
+    flag("halfCut", "halfCut", m_halfCut, &Spec::halfCut);
+    flag("chain", "chain", m_chain, &Spec::chain);
+    flag("tubeTail", "tubeTail", m_tubeTail, &Spec::tubeTail);
+    choice("resolution", "resolution", m_resolution,
+           [](const Spec &spec) { return QVariant(spec.resolution); },
+           [](Spec &spec, const QVariant &v) { spec.resolution = v.toString(); });
+    // A picture is the entry -1 of the box and not a kind of code: a template
+    // keeps codes, not file names.
+    m_options << Option{nullptr, "codeType",
+                        [this] {
+                            const int kind = m_artworkKind->currentData().toInt();
+                            return QVariant(kind == -1 ? int(CodeType::None) : kind);
+                        },
+                        [this](const QVariant &v) {
+                            m_artworkKind->setCurrentIndex(
+                                std::max(0, m_artworkKind->findData(v.toInt())));
+                        },
+                        [](const Spec &spec) { return QVariant(int(spec.codeType)); },
+                        [](Spec &spec, const QVariant &v) { spec.codeType = CodeType(v.toInt()); }};
+    choice(nullptr, "artworkSide", m_artworkSide,
+           [](const Spec &spec) { return QVariant(int(spec.artworkSide)); },
+           [](Spec &spec, const QVariant &v) { spec.artworkSide = Spec::Side(v.toInt()); });
+}
+
 Spec MainWindow::collectSpec() const
 {
     Spec s;
+    for (const Option &option : m_options)
+        option.set(s, option.read());
+    // What is not an option kept anywhere: the text, the model, what the
+    // picture or code shows - and chain printing, which holds only where there
+    // is a cut to leave out and the switch for trying things is on.
     s.text = m_text->toPlainText().isEmpty() ? tr(" ") : m_text->toPlainText();
-    s.tapeMm = m_tape->currentData().toDouble();
-    s.family = m_font->currentFont().family();
-    s.bold = m_bold->isChecked();
-    s.italic = m_italic->isChecked();
-    s.autoSize = m_autoSize->isChecked();
-    s.sizePt = m_size->value();
-    s.align = Align(m_align->currentData().toInt());
-    s.direction = Direction(m_direction->currentData().toInt());
-    s.form = Form(m_form->currentData().toInt());
-    s.cableMm = m_cable->value();
-    s.autoLength = m_autoLength->isChecked();
-    s.lengthMm = m_length->value();
-    s.marginMm = m_margin->value();
-    s.lineSpacing = m_lineSpacing->value();
-    s.frame = m_frame->isChecked();
-    s.mirror = m_mirror->isChecked();
-    s.autocut = m_cut->isChecked();
-    s.copies = m_copies->value();
-    s.cutEvery = m_cutEvery->currentData().toInt();
-    s.halfCut = m_halfCut->isChecked();
-    s.chain = m_chain->isChecked() && s.autocut && experimentalOptions();
-    s.resolution = m_resolution->currentData().toString();
-    s.tubeTail = m_tubeTail->isChecked();
     s.model = m_config.model;   // decides how much of the tape the head reaches
-
+    s.chain = s.chain && s.autocut && experimentalOptions();
     const int kind = m_artworkKind->currentData().toInt();
     if (kind == -1)
         s.picturePath = m_artworkData->text();
-    else if (kind != int(CodeType::None)) {
-        s.codeType = CodeType(kind);
+    else if (kind != int(CodeType::None))
         s.codeData = m_artworkData->text();
-    }
-    s.artworkSide = Spec::Side(m_artworkSide->currentData().toInt());
     return s;
 }
 
@@ -1792,31 +1887,9 @@ void MainWindow::saveTemplate()
     QSettings settings;
     settings.beginGroup(QStringLiteral("templates"));
     settings.beginGroup(name);
-    settings.setValue(QStringLiteral("tapeMm"), s.tapeMm);
-    settings.setValue(QStringLiteral("family"), s.family);
-    settings.setValue(QStringLiteral("bold"), s.bold);
-    settings.setValue(QStringLiteral("italic"), s.italic);
-    settings.setValue(QStringLiteral("autoSize"), s.autoSize);
-    settings.setValue(QStringLiteral("sizePt"), s.sizePt);
-    settings.setValue(QStringLiteral("align"), int(s.align));
-    settings.setValue(QStringLiteral("direction"), int(s.direction));
-    settings.setValue(QStringLiteral("form"), int(s.form));
-    settings.setValue(QStringLiteral("cableMm"), s.cableMm);
-    settings.setValue(QStringLiteral("autoLength"), s.autoLength);
-    settings.setValue(QStringLiteral("lengthMm"), s.lengthMm);
-    settings.setValue(QStringLiteral("marginMm"), s.marginMm);
-    settings.setValue(QStringLiteral("lineSpacing"), s.lineSpacing);
-    settings.setValue(QStringLiteral("frame"), s.frame);
-    settings.setValue(QStringLiteral("mirror"), s.mirror);
-    settings.setValue(QStringLiteral("copies"), s.copies);
-    settings.setValue(QStringLiteral("autocut"), s.autocut);
-    settings.setValue(QStringLiteral("cutEvery"), s.cutEvery);
-    settings.setValue(QStringLiteral("halfCut"), s.halfCut);
-    settings.setValue(QStringLiteral("chain"), s.chain);
-    settings.setValue(QStringLiteral("tubeTail"), s.tubeTail);
-    settings.setValue(QStringLiteral("resolution"), s.resolution);
-    settings.setValue(QStringLiteral("codeType"), int(s.codeType));
-    settings.setValue(QStringLiteral("artworkSide"), int(s.artworkSide));
+    for (const Option &option : std::as_const(m_options))
+        if (option.templ)
+            settings.setValue(QString::fromLatin1(option.templ), option.get(s));
     statusBar()->showMessage(tr("Template \"%1\" saved.").arg(name), 5000);
 }
 
@@ -1831,35 +1904,11 @@ void MainWindow::loadTemplate()
     settings.beginGroup(QStringLiteral("templates"));
     settings.beginGroup(name);
 
+    // What the template does not say stays as it is.
     Spec s = collectSpec();
-    s.tapeMm = settings.value(QStringLiteral("tapeMm"), s.tapeMm).toDouble();
-    s.family = settings.value(QStringLiteral("family"), s.family).toString();
-    s.bold = settings.value(QStringLiteral("bold"), s.bold).toBool();
-    s.italic = settings.value(QStringLiteral("italic"), s.italic).toBool();
-    s.autoSize = settings.value(QStringLiteral("autoSize"), s.autoSize).toBool();
-    s.sizePt = settings.value(QStringLiteral("sizePt"), s.sizePt).toDouble();
-    s.align = Align(settings.value(QStringLiteral("align"), int(s.align)).toInt());
-    s.direction = Direction(std::clamp(
-        settings.value(QStringLiteral("direction"), int(s.direction)).toInt(), 0, 2));
-    s.form = Form(std::clamp(settings.value(QStringLiteral("form"), int(s.form)).toInt(), 0, 2));
-    s.cableMm = settings.value(QStringLiteral("cableMm"), s.cableMm).toDouble();
-    s.autoLength = settings.value(QStringLiteral("autoLength"), s.autoLength).toBool();
-    s.lengthMm = settings.value(QStringLiteral("lengthMm"), s.lengthMm).toDouble();
-    s.marginMm = settings.value(QStringLiteral("marginMm"), s.marginMm).toDouble();
-    s.lineSpacing = settings.value(QStringLiteral("lineSpacing"), s.lineSpacing).toDouble();
-    s.frame = settings.value(QStringLiteral("frame"), s.frame).toBool();
-    s.mirror = settings.value(QStringLiteral("mirror"), s.mirror).toBool();
-    s.copies = settings.value(QStringLiteral("copies"), s.copies).toInt();
-    s.autocut = settings.value(QStringLiteral("autocut"), s.autocut).toBool();
-    s.cutEvery = settings.value(QStringLiteral("cutEvery"), s.cutEvery).toInt();
-    s.halfCut = settings.value(QStringLiteral("halfCut"), s.halfCut).toBool();
-    s.chain = settings.value(QStringLiteral("chain"), s.chain).toBool();
-    s.tubeTail = settings.value(QStringLiteral("tubeTail"), s.tubeTail).toBool();
-    s.resolution = settings.value(QStringLiteral("resolution"), s.resolution).toString();
-    s.codeType = CodeType(settings.value(QStringLiteral("codeType"),
-                                         int(s.codeType)).toInt());
-    s.artworkSide = Spec::Side(settings.value(QStringLiteral("artworkSide"),
-                                              int(s.artworkSide)).toInt());
+    for (const Option &option : std::as_const(m_options))
+        if (option.templ && settings.contains(QString::fromLatin1(option.templ)))
+            option.set(s, settings.value(QString::fromLatin1(option.templ)));
     applySpec(s);
     statusBar()->showMessage(tr("Template \"%1\" loaded.").arg(name), 5000);
 }
@@ -1885,36 +1934,8 @@ void MainWindow::manageTemplates()
 void MainWindow::applySpec(const Spec &spec)
 {
     m_building = true;                 // one refresh at the end, not per widget
-    if (tapeIndex(spec.tapeMm) >= 0) {
-        m_manualTape = true;
-        m_settingTape = true;
-        m_tape->setCurrentIndex(tapeIndex(spec.tapeMm));
-        m_settingTape = false;
-    }
-    m_font->setCurrentFont(QFont(spec.family));
-    m_bold->setChecked(spec.bold);
-    m_italic->setChecked(spec.italic);
-    m_autoSize->setChecked(spec.autoSize);
-    m_size->setValue(spec.sizePt);
-    m_align->setCurrentIndex(m_align->findData(int(spec.align)));
-    m_direction->setCurrentIndex(std::max(0, m_direction->findData(int(spec.direction))));
-    m_form->setCurrentIndex(std::max(0, m_form->findData(int(spec.form))));
-    m_cable->setValue(spec.cableMm);
-    m_autoLength->setChecked(spec.autoLength);
-    m_length->setValue(spec.lengthMm);
-    m_margin->setValue(spec.marginMm);
-    m_lineSpacing->setValue(spec.lineSpacing);
-    m_frame->setChecked(spec.frame);
-    m_mirror->setChecked(spec.mirror);
-    m_cut->setChecked(spec.autocut);
-    m_cutEvery->setCurrentIndex(std::max(0, m_cutEvery->findData(spec.cutEvery)));
-    m_halfCut->setChecked(spec.halfCut);
-    m_chain->setChecked(spec.chain);
-    m_tubeTail->setChecked(spec.tubeTail);
-    m_resolution->setCurrentIndex(std::max(0, m_resolution->findData(spec.resolution)));
-    m_copies->setValue(spec.copies);
-    m_artworkKind->setCurrentIndex(std::max(0, m_artworkKind->findData(int(spec.codeType))));
-    m_artworkSide->setCurrentIndex(m_artworkSide->findData(int(spec.artworkSide)));
+    for (const Option &option : std::as_const(m_options))
+        option.write(option.get(spec));
     m_building = false;
     refresh();
     updateStatusLabel();
@@ -2053,58 +2074,23 @@ void MainWindow::setPollInterval(int seconds)
 void MainWindow::storeSettings() const
 {
     QSettings s;
-    s.setValue(QStringLiteral("font"), m_font->currentFont().family());
-    s.setValue(QStringLiteral("bold"), m_bold->isChecked());
-    s.setValue(QStringLiteral("italic"), m_italic->isChecked());
-    s.setValue(QStringLiteral("autoSize"), m_autoSize->isChecked());
-    s.setValue(QStringLiteral("size"), m_size->value());
-    s.setValue(QStringLiteral("align"), m_align->currentIndex());
-    s.setValue(QStringLiteral("direction"), m_direction->currentIndex());
-    s.setValue(QStringLiteral("form"), m_form->currentIndex());
-    s.setValue(QStringLiteral("cableMm"), m_cable->value());
-    s.setValue(QStringLiteral("autoLength"), m_autoLength->isChecked());
-    s.setValue(QStringLiteral("length"), m_length->value());
-    s.setValue(QStringLiteral("margin"), m_margin->value());
-    s.setValue(QStringLiteral("lineSpacing"), m_lineSpacing->value());
-    s.setValue(QStringLiteral("frame"), m_frame->isChecked());
-    s.setValue(QStringLiteral("cut"), m_cut->isChecked());
-    s.setValue(QStringLiteral("cutEvery"), m_cutEvery->currentData().toInt());
-    s.setValue(QStringLiteral("halfCut"), m_halfCut->isChecked());
-    s.setValue(QStringLiteral("chain"), m_chain->isChecked());
-    s.setValue(QStringLiteral("resolution"), m_resolution->currentData().toString());
-    s.setValue(QStringLiteral("tubeTail"), m_tubeTail->isChecked());
+    for (const Option &option : m_options)
+        if (option.setting)
+            s.setValue(QString::fromLatin1(option.setting), option.read());
+    // Not part of a label: how the preview is colored.
     s.setValue(QStringLiteral("previewTapeColour"), m_tapeColour->currentData().toInt());
     s.setValue(QStringLiteral("previewInkColour"), m_inkColour->currentData().toInt());
 }
 
 void MainWindow::restoreSettings()
 {
+    // What was never stored keeps the value its widget was built with.
     QSettings s;
-    if (s.contains(QStringLiteral("font")))
-        m_font->setCurrentFont(QFont(s.value(QStringLiteral("font")).toString()));
-    else
+    for (const Option &option : std::as_const(m_options))
+        if (option.setting && s.contains(QString::fromLatin1(option.setting)))
+            option.write(s.value(QString::fromLatin1(option.setting)));
+    if (!s.contains(QStringLiteral("font")))
         m_font->setCurrentFont(QFont(tr("DejaVu Sans")));
-    m_bold->setChecked(s.value(QStringLiteral("bold"), true).toBool());
-    m_italic->setChecked(s.value(QStringLiteral("italic"), false).toBool());
-    m_autoSize->setChecked(s.value(QStringLiteral("autoSize"), true).toBool());
-    m_size->setValue(s.value(QStringLiteral("size"), 20.0).toDouble());
-    m_align->setCurrentIndex(s.value(QStringLiteral("align"), 1).toInt());
-    m_direction->setCurrentIndex(std::clamp(s.value(QStringLiteral("direction"), 0).toInt(), 0, 2));
-    m_form->setCurrentIndex(std::clamp(s.value(QStringLiteral("form"), 0).toInt(), 0, 2));
-    m_cable->setValue(s.value(QStringLiteral("cableMm"), 6.0).toDouble());
-    m_autoLength->setChecked(s.value(QStringLiteral("autoLength"), true).toBool());
-    m_length->setValue(s.value(QStringLiteral("length"), 50.0).toDouble());
-    m_margin->setValue(s.value(QStringLiteral("margin"), 3.0).toDouble());
-    m_lineSpacing->setValue(s.value(QStringLiteral("lineSpacing"), 1.1).toDouble());
-    m_frame->setChecked(s.value(QStringLiteral("frame"), false).toBool());
-    m_cut->setChecked(s.value(QStringLiteral("cut"), true).toBool());
-    m_cutEvery->setCurrentIndex(
-        std::max(0, m_cutEvery->findData(s.value(QStringLiteral("cutEvery"), 0).toInt())));
-    m_halfCut->setChecked(s.value(QStringLiteral("halfCut"), true).toBool());
-    m_chain->setChecked(s.value(QStringLiteral("chain"), false).toBool());
-    m_resolution->setCurrentIndex(
-        std::max(0, m_resolution->findData(s.value(QStringLiteral("resolution")).toString())));
-    m_tubeTail->setChecked(s.value(QStringLiteral("tubeTail"), false).toBool());
     m_tapeColour->setCurrentIndex(
         std::max(0, m_tapeColour->findData(s.value(QStringLiteral("previewTapeColour"), 0).toInt())));
     m_inkColour->setCurrentIndex(

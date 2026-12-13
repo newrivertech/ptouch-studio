@@ -16,6 +16,7 @@
 #include "Printer.h"
 #include "PreviewWidget.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QButtonGroup>
 #include <QStackedWidget>
@@ -24,6 +25,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QGroupBox>
+#include <QInputDialog>
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QDoubleSpinBox>
@@ -104,7 +106,139 @@ struct MainWindowTest {
     static void quiet(MainWindow &w);
     static void quickWins(MainWindow &w, const QString &shot, const QString &darkShot);
     static void strip(MainWindow &w, const QString &shot);
+    static void storedOptions(MainWindow &w);
 };
+
+// The names options are stored under are a promise to every settings file and
+// template already written: they must load, and be written, as before.
+void MainWindowTest::storedOptions(MainWindow &w)
+{
+    w.clearData();
+    QSettings settings;
+
+    // What the window was left with.
+    w.storeSettings();
+    const QStringList expected = {
+        QStringLiteral("font"), QStringLiteral("bold"), QStringLiteral("italic"),
+        QStringLiteral("autoSize"), QStringLiteral("size"), QStringLiteral("align"),
+        QStringLiteral("direction"), QStringLiteral("form"), QStringLiteral("cableMm"),
+        QStringLiteral("autoLength"), QStringLiteral("length"), QStringLiteral("margin"),
+        QStringLiteral("lineSpacing"), QStringLiteral("frame"), QStringLiteral("cut"),
+        QStringLiteral("cutEvery"), QStringLiteral("halfCut"), QStringLiteral("chain"),
+        QStringLiteral("resolution"), QStringLiteral("tubeTail"),
+        QStringLiteral("previewTapeColour"), QStringLiteral("previewInkColour")};
+    QStringList written;
+    for (const QString &key : settings.childKeys())
+        if (key != QStringLiteral("statusPollSeconds"))
+            written << key;
+    QStringList missing, extra;
+    for (const QString &key : expected)
+        if (!written.contains(key))
+            missing << key;
+    for (const QString &key : std::as_const(written))
+        if (!expected.contains(key))
+            extra << key;
+    check(missing.isEmpty() && extra.isEmpty(),
+          QStringLiteral("Settings: written under the names older versions used (missing: %1; new: %2)")
+              .arg(missing.join(QLatin1Char(' ')), extra.join(QLatin1Char(' '))));
+
+    // A settings file as an older version left it.
+    settings.setValue(QStringLiteral("bold"), false);
+    settings.setValue(QStringLiteral("size"), 31.0);
+    settings.setValue(QStringLiteral("autoSize"), false);
+    settings.setValue(QStringLiteral("align"), 2);         // the third entry: right
+    settings.setValue(QStringLiteral("direction"), 1);
+    settings.setValue(QStringLiteral("form"), 2);
+    settings.setValue(QStringLiteral("cableMm"), 9.5);
+    settings.setValue(QStringLiteral("autoLength"), false);
+    settings.setValue(QStringLiteral("length"), 77.0);
+    settings.setValue(QStringLiteral("margin"), 1.5);
+    settings.setValue(QStringLiteral("lineSpacing"), 1.4);
+    settings.setValue(QStringLiteral("frame"), true);
+    settings.setValue(QStringLiteral("cut"), false);
+    settings.setValue(QStringLiteral("halfCut"), false);
+    settings.remove(QStringLiteral("italic"));              // never written: stays as built
+    w.m_building = true;
+    w.m_italic->setChecked(false);
+    w.restoreSettings();
+    w.m_building = false;
+    w.refresh();
+    Spec s = w.collectSpec();
+    check(!s.bold && !s.italic && !s.autoSize && s.sizePt == 31.0 && s.align == Align::Right
+              && s.direction == Direction::Across && s.form == Form::Flag && s.cableMm == 9.5
+              && !s.autoLength && s.lengthMm == 77.0 && s.marginMm == 1.5 && s.lineSpacing == 1.4
+              && s.frame && !s.autocut && !s.halfCut,
+          "Settings: what an older version stored comes back, each into its option");
+
+    // A template as an older version wrote it.
+    settings.beginGroup(QStringLiteral("templates/from before"));
+    settings.setValue(QStringLiteral("tapeMm"), 24.0);
+    settings.setValue(QStringLiteral("family"), QStringLiteral("DejaVu Serif"));
+    settings.setValue(QStringLiteral("bold"), true);
+    settings.setValue(QStringLiteral("autoSize"), false);
+    settings.setValue(QStringLiteral("sizePt"), 18.0);
+    settings.setValue(QStringLiteral("align"), 0);
+    settings.setValue(QStringLiteral("direction"), 0);
+    settings.setValue(QStringLiteral("form"), 0);
+    settings.setValue(QStringLiteral("autoLength"), false);
+    settings.setValue(QStringLiteral("lengthMm"), 60.0);
+    settings.setValue(QStringLiteral("marginMm"), 2.0);
+    settings.setValue(QStringLiteral("mirror"), true);
+    settings.setValue(QStringLiteral("copies"), 3);
+    settings.setValue(QStringLiteral("autocut"), true);
+    settings.setValue(QStringLiteral("cutEvery"), 1);
+    settings.setValue(QStringLiteral("codeType"), int(CodeType::Code128));
+    settings.setValue(QStringLiteral("artworkSide"), int(Spec::Side::Right));
+    settings.endGroup();
+    QAction pick;
+    pick.setData(QStringLiteral("from before"));
+    QObject::connect(&pick, &QAction::triggered, &w, &MainWindow::loadTemplate);
+    pick.trigger();
+    s = w.collectSpec();
+    check(s.tapeMm == 24.0 && s.family == QStringLiteral("DejaVu Serif") && s.bold && !s.autoSize
+              && s.sizePt == 18.0 && s.align == Align::Left && s.direction == Direction::Along
+              && s.form == Form::Plain && s.lengthMm == 60.0 && s.marginMm == 2.0 && s.mirror
+              && s.copies == 3 && s.autocut && s.cutEvery == 1 && s.codeType == CodeType::Code128
+              && s.artworkSide == Spec::Side::Right,
+          "Template: one written by an older version loads, each value into its option");
+    check(s.lineSpacing == 1.4 && s.frame && s.cableMm == 9.5,
+          "Template: and what it does not name stays as it was");
+    check(w.m_manualTape && w.m_comesOut->currentData().toInt() == MainWindow::ComesPieces,
+          "Template: its tape counts as picked by hand, and 'Comes out as' follows its cut");
+
+    // And one saved now has the names it always had.
+    expectedDialog = QStringLiteral("Save template");
+    QTimer::singleShot(150, &w, [] {
+        if (auto *ask = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+            ask->setTextValue(QStringLiteral("from now"));
+            ask->accept();
+        }
+    });
+    w.saveTemplate();
+    expectedDialog.clear();
+    settings.beginGroup(QStringLiteral("templates/from now"));
+    QStringList saved = settings.childKeys();
+    settings.endGroup();
+    saved.sort();
+    QStringList names = {
+        QStringLiteral("tapeMm"), QStringLiteral("family"), QStringLiteral("bold"),
+        QStringLiteral("italic"), QStringLiteral("autoSize"), QStringLiteral("sizePt"),
+        QStringLiteral("align"), QStringLiteral("direction"), QStringLiteral("form"),
+        QStringLiteral("cableMm"), QStringLiteral("autoLength"), QStringLiteral("lengthMm"),
+        QStringLiteral("marginMm"), QStringLiteral("lineSpacing"), QStringLiteral("frame"),
+        QStringLiteral("mirror"), QStringLiteral("copies"), QStringLiteral("autocut"),
+        QStringLiteral("cutEvery"), QStringLiteral("halfCut"), QStringLiteral("chain"),
+        QStringLiteral("tubeTail"), QStringLiteral("resolution"), QStringLiteral("codeType"),
+        QStringLiteral("artworkSide")};
+    names.sort();
+    check(saved == names, QStringLiteral("Template: saved under the names it always had (%1)")
+                              .arg(saved.join(QLatin1Char(' '))));
+    check(QSettings().value(QStringLiteral("templates/from now/sizePt")).toDouble() == 18.0
+              && QSettings().value(QStringLiteral("templates/from now/copies")).toInt() == 3
+              && QSettings().value(QStringLiteral("templates/from now/codeType")).toInt()
+                     == int(CodeType::Code128),
+          "Template: with the values of the label on show");
+}
 
 // The preview as the strip that leaves the printer.
 void MainWindowTest::strip(MainWindow &w, const QString &shot)
@@ -862,6 +996,7 @@ int main(int argc, char *argv[])
     MainWindowTest::quickWins(window, argc > 4 ? QString::fromLocal8Bit(argv[4]) : QString(),
                               argc > 5 ? QString::fromLocal8Bit(argv[5]) : QString());
     MainWindowTest::strip(window, argc > 6 ? QString::fromLocal8Bit(argv[6]) : QString());
+    MainWindowTest::storedOptions(window);
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures == 0 ? 0 : 1;

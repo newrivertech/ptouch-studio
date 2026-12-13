@@ -3,6 +3,9 @@
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <QPointer>
+#include <QVariant>
+
+#include <functional>
 
 #include "Batch.h"
 #include "Config.h"
@@ -100,6 +103,17 @@ private:
     enum RunMode { RunSingle, RunCounter, RunList, RunTable };
     void runModeChosen(int mode);
     void syncRunMode();
+    // One entry per option of a label; see buildOptions().
+    struct Option {
+        const char *setting;    // name at the top level of the settings, or none
+        const char *templ;      // name inside a template, or none
+        std::function<QVariant()> read;                      // from its widget
+        std::function<void(const QVariant &)> write;         // to its widget
+        std::function<QVariant(const Spec &)> get;           // from a label
+        std::function<void(Spec &, const QVariant &)> set;   // into a label
+    };
+    QList<Option> m_options;
+    void buildOptions();
     Spec collectSpec() const;
     void updateStatusLabel();
     // Colours that say something, picked to stay readable on a light and on a
