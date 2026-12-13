@@ -1117,6 +1117,8 @@ Spec MainWindow::collectSpec() const
     s.text = m_text->toPlainText().isEmpty() ? tr(" ") : m_text->toPlainText();
     s.model = m_config.model;   // decides how much of the tape the head reaches
     s.chain = s.chain && s.autocut && experimentalOptions();
+    if (!m_resolution->isEnabled())    // not for what is loaded; see updateStatusLabel()
+        s.resolution.clear();
     const int kind = m_artworkKind->currentData().toInt();
     if (kind == -1)
         s.picturePath = m_artworkData->text();
@@ -1668,6 +1670,18 @@ void MainWindow::updateStatusLabel()
     m_tapeBar->setVisible(mismatch);
     m_preview->setLoadedWidth(mismatch ? m_detected : 0);
     updatePreviewColours();
+
+    // The finer and the coarser resolution are for laminated tape only. With
+    // something else loaded the choice is there to be seen, but not to be had.
+    const bool resolutions = m_detected <= 0 || otherResolutionsFor(m_status.mediaCode);
+    if (resolutions != m_resolution->isEnabled()) {
+        m_resolution->setEnabled(resolutions);
+        m_resolution->setToolTip(resolutions
+            ? tr("Finer along the tape helps small text and codes; draft prints faster.")
+            : tr("For laminated tape only. The printer holds %1, which prints at the "
+                 "standard resolution.").arg(m_status.mediaType));
+        refresh();
+    }
 
     // The printer itself, at the right of the tool bar.
     const QString model = m_config.model.isEmpty() ? tr("Printer") : m_config.model;

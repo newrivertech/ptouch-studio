@@ -265,7 +265,10 @@ printer (`--no-cut`, with the warning given there). On a heat-shrink tube
 label with as much blank tube as the leader ahead of it. The **Printer** tab
 shows what else the queue offers: *Resolution* picks one of the queue's
 print resolutions (`--resolution standard|high|draft`): high is finer along the
-tape and helps small text and codes. What a queue offers differs by
+tape and helps small text and codes. High and draft are for laminated tape only
+(Brother's reference says so): with anything else in the printer the window
+shows the choice grayed out and prints at the standard resolution, and the
+command line refuses the option. What a queue offers differs by
 model — `lpoptions -p <queue> -l` lists it — and nothing it lacks is offered or
 sent.
 

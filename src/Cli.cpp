@@ -152,7 +152,8 @@ Cutting and resolution (what the printer's queue offers; lpoptions -l lists it):
                     labels of a strip are scored through the tape, not the
                     backing, and peel off; without it a strip has no marks
   --resolution high finer along the tape (360x720 dpi on a PT-P900 series),
-                    for small text and codes; "draft" is the coarse one
+                    for small text and codes; "draft" is the coarse one.
+                    Laminated tape only: refused for anything else loaded
   --chain, --cut-every N
                     switched off: they misprinted on a PT-P950NW. Only with
                     PTOUCH_EXPERIMENTAL=1, for trying
@@ -442,6 +443,15 @@ int cmdPrint(const QStringList &args)
         width = p.value(QStringLiteral("width")).toDouble();
     } else {
         const Status s = queryStatusRetry(cfg.device, 2);
+        // Said before anything is sent: the finer and the coarser resolution
+        // are for laminated tape. With -w the medium is the caller's word.
+        if (!spec.resolution.isEmpty() && s.widthMm() > 0 && !otherResolutionsFor(s.mediaCode)) {
+            err() << QStringLiteral("--resolution %1 is for laminated tape only; the printer "
+                                    "holds %2 mm %3. Print it without --resolution.")
+                         .arg(p.value(QStringLiteral("resolution")))
+                         .arg(s.widthMm(), 0, 'g', 3).arg(s.mediaType) << Qt::endl;
+            return 2;
+        }
         if (s.widthMm() > 0) {
             width = s.widthMm();
         } else if (s.tapeMm > 0) {

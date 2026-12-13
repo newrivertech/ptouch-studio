@@ -833,6 +833,18 @@ void testStartWithPrinterOff()
     check(!usb.installed(), "printer off: over USB a missing device node stays a setup matter");
 }
 
+void testResolutionForLaminatedOnly()
+{
+    // Brother: "High-resolution printing and draft printing are supported for
+    // Laminated tape only."
+    check(otherResolutionsFor(MediaLaminated), "resolution: laminated tape may have the others");
+    check(!otherResolutionsFor(0x03) && !otherResolutionsFor(0x04) && !otherResolutionsFor(0x14)
+              && !otherResolutionsFor(0x15) && !otherResolutionsFor(MediaTube2to1)
+              && !otherResolutionsFor(MediaTube3to1),
+          "resolution: non-laminated, fabric, flexible, satin and tubes may not");
+    check(otherResolutionsFor(0), "resolution: a medium nobody named is left to the caller");
+}
+
 void testArtwork()
 {
     // A barcode has to be sized by module width, not by available space: below
@@ -1635,6 +1647,7 @@ int main(int argc, char *argv[])
     testTapeTable();
     testAutoSizeFillsTape();
     testTapeUse();
+    testResolutionForLaminatedOnly();
     testStartWithPrinterOff();
     testStripGeometry();
     testFrameLeavesRoomForText();

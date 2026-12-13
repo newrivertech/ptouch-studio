@@ -848,6 +848,28 @@ void MainWindowTest::printerOptions(MainWindow &w, const QString &shot)
         w.m_printerGroup->grab().save(shot);
     }
 
+    // The other resolutions are for laminated tape: with something else in
+    // the printer the choice is shown but not to be had, and not sent.
+    w.m_detected = 12.0;
+    w.m_status.mediaCode = 0x03;
+    w.m_status.mediaType = QStringLiteral("non-laminated");
+    w.updateStatusLabel();
+    check(!w.m_resolution->isEnabled() && w.collectSpec().resolution.isEmpty()
+              && w.m_batch.specs.value(0).resolution.isEmpty()
+              && w.m_resolution->toolTip().contains(QStringLiteral("non-laminated")),
+          "Resolution: non-laminated tape loaded - the fine one is chosen but not sent");
+    w.m_status.mediaCode = MediaLaminated;
+    w.m_status.mediaType = QStringLiteral("laminated");
+    w.updateStatusLabel();
+    check(w.m_resolution->isEnabled()
+              && w.collectSpec().resolution == QStringLiteral("360x720dpi")
+              && w.m_batch.specs.value(0).resolution == QStringLiteral("360x720dpi"),
+          "Resolution: laminated tape - it is sent again");
+    w.m_detected = 0;
+    w.m_status = Status();
+    w.updateStatusLabel();
+    check(w.m_resolution->isEnabled(), "Resolution: a printer that says nothing leaves the choice open");
+
     w.m_cut->setChecked(false);
     check(!w.m_chain->isEnabled() && !w.m_cutEvery->isEnabled() && !w.collectSpec().chain,
           "without cutting there is nothing to chain or to count");

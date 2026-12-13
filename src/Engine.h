@@ -62,6 +62,14 @@ struct PrinterModel {
 const QList<Tape> &tapes();
 
 // Media type codes of the status reply (byte 11) that matter for the layout.
+constexpr int MediaLaminated = 0x01;
+// High and draft resolution "are supported for laminated tape only" (Brother's
+// Raster Command Reference, PT-P900 series). A medium nobody has named - the
+// printer is off, or the width was given by hand - is left to whoever asks.
+constexpr bool otherResolutionsFor(int mediaCode)
+{
+    return mediaCode == 0 || mediaCode == MediaLaminated;
+}
 constexpr int MediaTube2to1 = 0x11;
 constexpr int MediaTube3to1 = 0x17;
 
