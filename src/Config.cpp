@@ -1,4 +1,5 @@
 #include "Config.h"
+#include "Printer.h"
 #include "Provision.h"
 #include "Status.h"
 
@@ -18,6 +19,9 @@ namespace {
 
 QString runCommand(const QString &program, const QStringList &args, int timeoutMs = 10000)
 {
+    QString faked;
+    if (runThroughCommandRunner(program, args, &faked))   // tests: no CUPS of this machine's
+        return faked;
     QProcess p;
     p.start(program, args);
     if (!p.waitForFinished(timeoutMs))
@@ -147,14 +151,16 @@ Config Config::load()
         const QString host = queueHost(c.printer);
         QString model;
         if (!host.isEmpty()) {
-            model = networkPrinterModel(host);
-            askedForModel = true;
-            // A printer that is switched off (they power down by themselves) says
-            // nothing. Its queue still names it, and it stays a network printer:
-            // falling back to a Bluetooth port would only report a setup that
-            // was never meant to exist.
+            // The queue is asked first: it knows the model whether the printer is
+            // on or off, and at once. A printer that is switched off (they power
+            // down by themselves) lets a question over the network run into its
+            // timeout - three seconds in which a window loading its settings
+            // stands still. Only a queue that does not name a P-touch leaves the
+            // printer itself to say what it is.
+            model = queueModel(c.printer);
             if (model.isEmpty())
-                model = queueModel(c.printer);
+                model = networkPrinterModel(host);
+            askedForModel = true;
         }
         if (!model.isEmpty()) {
             c.device = networkDevice(host);
@@ -169,10 +175,9 @@ Config Config::load()
     // The model decides how much of the tape the head reaches; on the network it
     // is one question away, and the queue knows it while the printer is off.
     if (c.model.isEmpty() && isNetworkDevice(c.device)) {
-        if (!askedForModel)
+        c.model = queueModel(c.printer);
+        if (c.model.isEmpty() && !askedForModel)
             c.model = networkPrinterModel(networkHost(c.device));
-        if (c.model.isEmpty())
-            c.model = queueModel(c.printer);
     }
     return c;
 }

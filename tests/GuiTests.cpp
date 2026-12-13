@@ -25,6 +25,7 @@
 #include <QComboBox>
 #include <QGroupBox>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QDoubleSpinBox>
 #include <QEventLoop>
 #include <QLabel>
@@ -100,6 +101,7 @@ struct MainWindowTest {
     static void direction(MainWindow &w, const QString &shot);
     static void cableShapes(MainWindow &w, const QString &shot);
     static void atStart(MainWindow &w);
+    static void quiet(MainWindow &w);
     static void quickWins(MainWindow &w, const QString &shot, const QString &darkShot);
     static void strip(MainWindow &w, const QString &shot);
 };
@@ -271,6 +273,20 @@ void MainWindowTest::strip(MainWindow &w, const QString &shot)
     w.m_cutEvery->setCurrentIndex(w.m_cutEvery->findData(0));
     w.m_runCount->setValue(1);
     w.m_tape->setCurrentIndex(w.m_tape->findData(12.0));
+}
+
+// No more questions to the printer: their answers would arrive in the middle
+// of a test and move the tape it has just set.
+void MainWindowTest::quiet(MainWindow &w)
+{
+    w.m_demoMode = true;
+    w.m_poll->stop();
+    for (int i = 0; i < 200 && w.m_worker; ++i)   // the one asked at start: let it end
+        spin(50);
+    check(!w.m_worker, "Start: the question to the silent printer has ended by itself");
+    w.m_detected = 0;
+    w.m_status = Status();
+    w.updateStatusLabel();
 }
 
 // Before anything has been touched: where the cursor is, what is on show.
@@ -810,9 +826,29 @@ int main(int argc, char *argv[])
     });
     bouncer.start(50);
 
+    // A printer that does not answer - switched off, as they do by themselves.
+    // 192.0.2.1 is reserved for documentation; nothing is there. It also keeps
+    // the tests from depending on whether this machine's printer is on.
+    qputenv("PTOUCH_DEVICE", "snmp://192.0.2.1");
+    QElapsedTimer starting;
+    starting.start();
     MainWindow window;
     window.show();
+    const qint64 built = starting.elapsed();
+    int beats = 0;
+    QTimer heart;
+    QObject::connect(&heart, &QTimer::timeout, &app, [&beats] { ++beats; });
+    heart.start(50);
     spin(1500);   // the start-up check and what it opens
+    heart.stop();
+    // Seen 2026-12-13: with the printer off the window took half a minute to
+    // appear and the desktop called it unresponsive - every question to the
+    // printer was asked on this thread and ran into its timeout.
+    check(built < 1200, qPrintable(QStringLiteral("Start: the window is there at once though the "
+                                                  "printer is silent (%1 ms)").arg(built)));
+    check(beats >= 20, qPrintable(QStringLiteral("Start: and stays responsive while the printer "
+                                                 "is being asked (%1 of 30 beats)").arg(beats)));
+    MainWindowTest::quiet(window);
 
     MainWindowTest::atStart(window);
     MainWindowTest::listOfLabels(window);

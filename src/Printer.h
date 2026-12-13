@@ -134,6 +134,9 @@ QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &p
 using CommandRunner =
     std::function<QString(const QString &program, const QStringList &args, int *exitCode)>;
 void setCommandRunner(CommandRunner runner);
+// For the other places that run lpstat and lpoptions (Config): the stand-in's
+// answer where a test has set one, false where the real program is to be run.
+bool runThroughCommandRunner(const QString &program, const QStringList &args, QString *output);
 
 PrintResult printAndWait(const Spec &spec, const Layout &layout, const QString &printer,
                          const QString &device = QString(), int timeoutSeconds = 180);

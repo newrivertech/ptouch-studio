@@ -362,6 +362,17 @@ Submitted submitJobs(const QList<Spec> &specs, const QList<Layout> &layouts,
 
 } // namespace
 
+bool runThroughCommandRunner(const QString &program, const QStringList &args, QString *output)
+{
+    if (!commandRunner())
+        return false;
+    int code = 0;
+    const QString out = commandRunner()(program, args, &code);
+    if (output)
+        *output = out;
+    return true;
+}
+
 void setCommandRunner(CommandRunner runner)
 {
     commandRunner() = std::move(runner);

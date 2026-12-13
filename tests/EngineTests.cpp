@@ -4,6 +4,7 @@
 // the coordinate system on top of that (600 dpi PDF) makes the text come out DPI/72
 // too large while every other measurement looks right. So this does not merely do
 // arithmetic — it rasterises the produced PDF and measures the ink.
+#include "Provision.h"
 #include "Batch.h"
 #include "Config.h"
 #include "Engine.h"
@@ -12,6 +13,7 @@
 #include "Snmp.h"
 #include "Status.h"
 
+#include <QStandardPaths>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
@@ -778,6 +780,57 @@ void testStripGeometry()
     check(count(s, StripPart::Kind::Label) == 2 && s.parts.at(1).label == 0 && s.parts.at(2).label == 0,
           "strip: two copies are two labels showing the same one");
     check(stripGeometry(Batch()).parts.isEmpty(), "strip: nothing for no label");
+}
+
+void testStartWithPrinterOff()
+{
+    // A network printer that is switched off (they power down by themselves)
+    // must not hold anything up: seen 2026-12-13, the window took half a
+    // minute to appear and the desktop called it unresponsive. The queue names
+    // the model; the printer is only asked where the queue cannot say.
+    const bool testMode = QStandardPaths::isTestModeEnabled();
+    QStandardPaths::setTestModeEnabled(true);          // no configuration file of this machine's
+    const QByteArray printerBefore = qgetenv("PTOUCH_PRINTER");
+    const QByteArray deviceBefore = qgetenv("PTOUCH_DEVICE");
+    qputenv("PTOUCH_PRINTER", "queue-of-a-printer-that-is-off");
+    qunsetenv("PTOUCH_DEVICE");
+    setCommandRunner([](const QString &program, const QStringList &args, int *code) {
+        if (code)
+            *code = 0;
+        // 192.0.2.1 is reserved for documentation: nothing answers there.
+        if (program == QStringLiteral("lpstat") && args.contains(QStringLiteral("-v")))
+            return QStringLiteral("device for queue-of-a-printer-that-is-off: socket://192.0.2.1:9100\n");
+        if (program == QStringLiteral("lpoptions"))
+            return QStringLiteral("copies=1 printer-make-and-model='Brother PT-P950NW Foomatic/ptouch-pt' "
+                                  "printer-state=3\n");
+        return QString();
+    });
+    QElapsedTimer timer;
+    timer.start();
+    const Config c = Config::load();
+    const qint64 took = timer.elapsed();
+    setCommandRunner({});
+    check(c.device == QStringLiteral("snmp://192.0.2.1") && c.model == QStringLiteral("PT-P950NW"),
+          "printer off: the queue alone says it is a PT-P950NW on the network");
+    check(took < 700, QStringLiteral("printer off: and that without waiting for the printer (%1 ms)").arg(took));
+    if (printerBefore.isNull()) qunsetenv("PTOUCH_PRINTER"); else qputenv("PTOUCH_PRINTER", printerBefore);
+    if (!deviceBefore.isNull()) qputenv("PTOUCH_DEVICE", deviceBefore);
+    QStandardPaths::setTestModeEnabled(testMode);
+
+    SetupState off;
+    off.link = Link::Network;
+    off.haveLp = off.haveDriver = true;
+    off.queuePresent = true;
+    off.devicePresent = off.deviceAccessible = false;
+    check(!off.ready() && off.installed(),
+          "printer off: not ready to print, but set up - no reason to open the setup dialog");
+    off.queuePresent = false;
+    check(!off.installed(), "printer off: a missing queue still is one");
+    SetupState usb;
+    usb.link = Link::Usb;
+    usb.haveLp = usb.haveDriver = true;
+    usb.queuePresent = true;
+    check(!usb.installed(), "printer off: over USB a missing device node stays a setup matter");
 }
 
 void testArtwork()
@@ -1582,6 +1635,7 @@ int main(int argc, char *argv[])
     testTapeTable();
     testAutoSizeFillsTape();
     testTapeUse();
+    testStartWithPrinterOff();
     testStripGeometry();
     testFrameLeavesRoomForText();
     testMultiLineShrinks();

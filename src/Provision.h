@@ -82,10 +82,23 @@ struct SetupState {
             return true;
         return paired && rfcommActive && cupsBackend;
     }
+    // Set up, whether or not the printer answers right now. A network printer
+    // that is switched off is not a setup that is missing something: nothing in
+    // the setup dialog would switch it on.
+    bool installed() const {
+        if (link != Link::Network)
+            return ready();
+        return dependenciesOk() && queuePresent;
+    }
     QStringList missingSteps() const;
 };
 
+// Takes seconds: it lists the installed drivers and asks the printer, which
+// with the printer off means waiting for it not to answer.
 SetupState checkSetup();
+// The same off the calling thread: `done` is called on `receiver`'s thread
+// once the answer is there, and not at all if `receiver` is gone by then.
+void checkSetupAsync(QObject *receiver, std::function<void(const SetupState &)> done);
 
 // Looks for P-touch devices in range (takes `seconds`).
 QList<Device> scanForPrinters(int seconds = 12);

@@ -179,8 +179,15 @@ void SetupDialog::setWorking(bool working, const QString &what)
 
 void SetupDialog::recheck()
 {
-    m_state = checkSetup();
-    updateView();
+    // Off this thread: the check lists the drivers and asks the printer, and a
+    // printer that is switched off answers by letting the question time out.
+    m_summary->setText(tr("<h3>Checking the setup …</h3>"));
+    m_recheckButton->setEnabled(false);
+    checkSetupAsync(this, [this](const SetupState &state) {
+        m_state = state;
+        m_recheckButton->setEnabled(true);
+        updateView();
+    });
 }
 
 void SetupDialog::updateView()

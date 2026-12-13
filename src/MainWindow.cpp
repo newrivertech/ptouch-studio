@@ -224,15 +224,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
     setPollInterval(m_pollSeconds);
 
+    // Ask the printer what it holds, and look whether everything is set up.
+    // Neither on this thread: with the printer switched off each question runs
+    // into its timeout, and a window that waits for that stands still - long
+    // enough for the desktop to call it unresponsive. And a printer that is
+    // merely off is no reason to open the setup dialog.
     QTimer::singleShot(0, this, [this] {
-        const SetupState state = checkSetup();
-        if (!state.ready()) {
-            statusBar()->showMessage(tr("Setup incomplete — see Printer → Setup"),
-                                     12000);
+        detectTape(false);
+        checkSetupAsync(this, [this](const SetupState &state) {
+            if (state.installed())
+                return;
+            statusBar()->showMessage(tr("Setup incomplete — see Printer → Setup"), 12000);
             QTimer::singleShot(400, this, &MainWindow::openSetup);
-        } else {
-            detectTape(false);
-        }
+        });
     });
 }
 

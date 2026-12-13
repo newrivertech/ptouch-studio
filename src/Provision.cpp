@@ -6,6 +6,8 @@
 #include "Status.h"
 
 #include <QCoreApplication>
+#include <QPointer>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -321,6 +323,22 @@ SetupState checkSetup()
         s.queuePresent = code == 0;
     }
     return s;
+}
+
+void checkSetupAsync(QObject *receiver, std::function<void(const SetupState &)> done)
+{
+    // Whether the receiver is still there is looked at on the thread it lives
+    // on, the interface's: the answer travels there through the application.
+    const QPointer<QObject> guard(receiver);
+    QThread *worker = QThread::create([guard, done = std::move(done)] {
+        const SetupState state = checkSetup();
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [guard, done, state] {
+            if (guard)
+                done(state);
+        }, Qt::QueuedConnection);
+    });
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
 }
 
 QList<Device> scanForPrinters(int seconds)
