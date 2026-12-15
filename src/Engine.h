@@ -30,6 +30,14 @@ constexpr int UnitsPerPt = 10;
 constexpr double FrameInsetPt = 1.0;
 constexpr double FramePenPt = 1.2;
 constexpr double FrameSpacePt = FrameInsetPt + FramePenPt / 2 + 0.5;
+// At the two ends of the label the frame keeps further in: there the next
+// thing is the cut, which is not placed to a tenth of a millimeter, and a line
+// 0.14 mm from it looks flush with the cut or is nicked by it (seen on 12 mm
+// tape, 2026-12-14). Its outer edge is FrameEndMm from the label's end; the
+// text in turn keeps FrameEndSpacePt from that end.
+constexpr double FrameEndMm = 1.0;
+constexpr double FrameEndInsetPt = FrameEndMm * PtPerMm + FramePenPt / 2;
+constexpr double FrameEndSpacePt = FrameEndInsetPt + FramePenPt / 2 + 0.5;
 
 // Resolution assumed when no model is known — nearly every P-touch prints at 180 dpi.
 constexpr int HeadDpiDefault = 180;

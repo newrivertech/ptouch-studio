@@ -241,6 +241,10 @@ the 23 mm of blank tube the printer feeds ahead of every job; on tape the
 printer's leader comes on top of the figure shown. A run is confirmed before
 printing only when it is long (more than 12 labels or half a meter).
 
+**A frame** runs along the edge of the printable strip and stands 1 mm in from
+the two ends of the label, clear of the cut; the text is sized and placed to
+stay inside it.
+
 **The preview** shows the job as it will lie on the bench: a ruler in
 millimeters, the blank leader hatched, every label of a run in a row, a dashed
 line with scissors where the printer cuts and a dotted one where it only scores

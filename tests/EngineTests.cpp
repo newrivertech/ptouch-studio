@@ -870,6 +870,32 @@ void testResolutionForLaminatedOnly()
     check(otherResolutionsFor(0), "resolution: a medium nobody named is left to the caller");
 }
 
+void testFrameKeepsClearOfTheCut()
+{
+    // The frame's end lines stand a millimeter in from the label's ends: the
+    // cut lands there, and not to a tenth of a millimeter.
+    for (const double width : {5.8, 12.0}) {
+        Spec framed;
+        framed.model = QStringLiteral("PT-P950NW");
+        framed.tapeMm = width;
+        framed.text = QStringLiteral("F2");
+        framed.frame = true;
+        const Layout l = computeLayout(framed);
+        const InkBox box = inkBox(framed, l);
+        const double lengthMm = l.lengthPt / PtPerMm;
+        checkNear(box.left, FrameEndMm, 0.12, QStringLiteral("%1 mm framed: the frame starts 1 mm in").arg(width));
+        checkNear(lengthMm - box.right, FrameEndMm, 0.12,
+                  QStringLiteral("%1 mm framed: and ends 1 mm before the cut").arg(width));
+        // No margin asked for: the text still stays inside the frame.
+        Spec tight = framed;
+        tight.marginMm = 0;
+        const Layout lt = computeLayout(tight);
+        check(lt.lengthPt >= lt.textWidth + 2 * FrameEndSpacePt - 0.5,
+              QStringLiteral("%1 mm framed, no margin asked for: room for the frame's ends all the same")
+                  .arg(width));
+    }
+}
+
 void testArtwork()
 {
     // A barcode has to be sized by module width, not by available space: below
@@ -1676,6 +1702,7 @@ int main(int argc, char *argv[])
     testStartWithPrinterOff();
     testStripGeometry();
     testFrameLeavesRoomForText();
+    testFrameKeepsClearOfTheCut();
     testMultiLineShrinks();
     testFixedLength();
     testOverflowDetected();

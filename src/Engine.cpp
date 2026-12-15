@@ -327,9 +327,17 @@ Measurement measure(const Spec &spec, double sizePt)
 
 } // namespace
 
-static Layout plainLayout(const Spec &spec)
+// Blank at each end of the label: what was asked for, and inside a frame at
+// least enough to stay clear of the frame's end lines.
+static double sideMarginPt(const Spec &spec)
 {
     const double margin = spec.marginMm * PtPerMm;
+    return spec.frame ? std::max(margin, FrameEndSpacePt) : margin;
+}
+
+static Layout plainLayout(const Spec &spec)
+{
+    const double margin = sideMarginPt(spec);
     const double safeHeight = spec.printablePt();
     // What the text may fill: inside a frame, the strip less the frame.
     const double textHeight = std::max(1.0, safeHeight - (spec.frame ? 2 * FrameSpacePt : 0.0));
@@ -443,7 +451,7 @@ static Layout plainLayout(const Spec &spec)
 
 static void renderPlain(QPainter &painter, const Spec &spec, const Layout &layout)
 {
-    const double margin = spec.marginMm * PtPerMm;
+    const double margin = sideMarginPt(spec);
     const double safeTop = spec.printableTopPt();
 
     painter.setPen(QPen(Qt::black));
@@ -477,11 +485,12 @@ static void renderPlain(QPainter &painter, const Spec &spec, const Layout &layou
 
     if (spec.frame) {
         const double inset = FrameInsetPt;
+        const double endInset = FrameEndInsetPt;   // clear of the cut
         painter.save();
         painter.setPen(QPen(Qt::black, FramePenPt));
         painter.setBrush(Qt::NoBrush);
-        painter.drawRect(QRectF(inset, safeTop + inset,
-                                layout.lengthPt - 2 * inset,
+        painter.drawRect(QRectF(endInset, safeTop + inset,
+                                layout.lengthPt - 2 * endInset,
                                 spec.printablePt() - 2 * inset));
         painter.restore();
     }
