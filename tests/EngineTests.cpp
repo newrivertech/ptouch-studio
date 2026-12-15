@@ -591,8 +591,33 @@ void testTube()
               "tube: its ink is centred on the tube, not on the head");
     Spec tapeL = tape;
     tapeL.text = QStringLiteral("L1");
-    checkNear(tapeL.printableTopPt(), (tapeL.pagePt() - tapeL.printablePt()) / 2, 0.001,
-              "tube: tape stays where it was");
+    // Tape is off by the same 8 pins: a framed 12 mm label had about 1.2 mm of
+    // margin below the frame and next to none above (2026-12-13).
+    const double eightDots = 8 / 360.0 * 72.0;
+    checkNear(tapeL.printableTopPt(), (tapeL.pagePt() - tapeL.printablePt()) / 2 + eightDots, 0.001,
+              "shift: 6 mm tape on the 560-pin head starts 8 dots further down as well");
+    for (const double width : {6.0, 9.0, 12.0, 18.0, 24.0, 36.0}) {
+        Spec wide = tapeL;
+        wide.tapeMm = width;
+        checkNear(wide.printableTopPt(), (wide.pagePt() - wide.printablePt()) / 2 + eightDots, 0.001,
+                  QStringLiteral("shift: %1 mm tape by 8 dots").arg(width));
+        check(wide.printableTopPt() + wide.printablePt() <= wide.pagePt() + 0.001,
+              QStringLiteral("shift: %1 mm - the strip stays on the page").arg(width));
+        const InkBox ink = inkBox(wide, computeLayout(wide));
+        checkNear((ink.top + ink.bottom) / 2,
+                  (wide.pagePt() / 2 + eightDots) / PtPerMm, 0.2,
+                  QStringLiteral("shift: %1 mm - the ink sits 8 dots below the page's middle").arg(width));
+    }
+    Spec narrow = tapeL;
+    narrow.tapeMm = 3.5;
+    check(narrow.printableTopPt() + narrow.printablePt() <= narrow.pagePt() + 0.001
+              && narrow.printableTopPt() >= (narrow.pagePt() - narrow.printablePt()) / 2,
+          "shift: on 3.5 mm tape only as far as the page reaches - nothing is cut off");
+    Spec other = tapeL;
+    other.model = QStringLiteral("PT-P710BT");
+    other.tapeMm = 12.0;
+    checkNear(other.printableTopPt(), (other.pagePt() - other.printablePt()) / 2, 0.001,
+              "shift: another print head is left centered - nothing was measured there");
 
     // The printer's blank leader (about 23 mm) is part of the piece: the label
     // itself stays as short as on tape. Asked to, a single label is followed by

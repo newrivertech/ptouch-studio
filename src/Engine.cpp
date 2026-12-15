@@ -189,16 +189,19 @@ double Spec::printablePt() const
 
 double Spec::printableTopPt() const
 {
-    double top = (pagePt() - printablePt()) / 2;
+    const double centered = (pagePt() - printablePt()) / 2;
     // Brother's table for the 560-pin head puts every print area 8 pins off
-    // the head's centre; the driver centres the page on the head. On a 5.8 mm
-    // tube that showed: a centred frame came out above the middle, towards the
-    // top of the letters. Tape is left alone until it has been looked at too.
-    const Tape *tape = tapeFor(tapeMm);
+    // the head's center; the driver centers the page on the head. Seen on a
+    // PT-P950NW with a framed label: on a 5.8 mm tube the frame came out above
+    // the middle, and on 12 mm tape the margin below it was about 1.2 mm
+    // against next to nothing above - the 16 pins the table has between its
+    // two margins. So the strip starts 8 dots further down, on tape and tube.
+    // Not past the page, though: on 3.5 mm tape the page is 50 dots wide for
+    // 48 printable ones, and all of the text matters more than its place.
     const PrinterModel *printer = modelFor(model);
-    if (tape && tape->tube && printer && printer->headDots == 560)
-        top += 8 / double(printer->dpi) * 72.0;
-    return top;
+    if (!tapeFor(tapeMm) || !printer || printer->headDots != 560)
+        return centered;
+    return centered + std::min(8 / double(printer->dpi) * 72.0, centered);
 }
 
 double tubeTailPt(const QList<Spec> &specs)
