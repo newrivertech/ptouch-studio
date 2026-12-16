@@ -1166,16 +1166,28 @@ void testQueueOptions()
     };
     QString a = args(spec, 1, 1, big);
     check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("AutoEject=True"))
-              && a.contains(QStringLiteral("CutLabel=0")) && a.contains(QStringLiteral("HalfCut=True"))
+              && a.contains(QStringLiteral("CutLabel=1")) && a.contains(QStringLiteral("HalfCut=True"))
               && !a.contains(QStringLiteral("Resolution")) && a.endsWith(QStringLiteral("x.pdf")),
-          "lp: one label is cut off, half cut said outright, resolution left to the queue");
+          "lp: one label is cut off - count 1, as Brother has it - half cut said outright, "
+          "resolution left to the queue");
     a = args(spec, 1, 5, big);
-    check(a.contains(QStringLiteral("AutoCut=False")) && a.contains(QStringLiteral("AutoEject=True")),
-          "lp: a run is one strip, cut at its end");
+    check(a.contains(QStringLiteral("AutoCut=False")) && a.contains(QStringLiteral("AutoEject=True"))
+              && a.contains(QStringLiteral("CutLabel=0")),
+          "lp: a run is one strip, cut at its end; no count where nothing is cut between");
     spec.cutEvery = 1;
     a = args(spec, 1, 5, big);
-    check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("CutLabel=0")),
-          "lp: cut after every label");
+    // Brother, ESC i A: "default is 1 (cut each label); 00h: label will not be
+    // cut". Printed both ways on 12 mm tape (2026-12-10 with 0, 2026-12-15
+    // with 1): leader, half cut, label, full cut, label - the same.
+    check(a.contains(QStringLiteral("AutoCut=True")) && a.contains(QStringLiteral("CutLabel=1")),
+          "lp: cut after every label is the count 1");
+    {
+        Spec tubeRun = spec;
+        tubeRun.tapeMm = 5.8;
+        const QString t = args(tubeRun, 1, 5, big);
+        check(t.contains(QStringLiteral("AutoCut=True")) && t.contains(QStringLiteral("CutLabel=0")),
+              "lp: a tube cut after every label keeps the count it was printed with");
+    }
 
     // Cut every N: chained parts of N labels, never the printer's count over the
     // whole run — it takes the leader for a label and came out as 1 / 2+3 / 4.

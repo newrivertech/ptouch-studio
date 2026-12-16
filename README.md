@@ -280,8 +280,11 @@ As seen on a PT-P950NW with 12 mm tape: a job starts with a blank leader (13 to
 24 mm were measured). With half cut on, the leader and the labels of a strip are
 scored and peel off one by one; with it off a strip has no marks. A label cut off
 on its own comes out with blank tape added when it is short. A label at 360×720
-dpi printed as it should and at the same length; the draft resolution was not
-tried.
+dpi printed as it should and at the same length, and so did one at the draft
+resolution (360×180 dpi). Cut after every label, a run comes out as leader, half
+cut, first label, full cut, next label - whether the cut count is sent as 0, as
+the driver's default has it, or as 1, as Brother's reference does; 1 is what is
+sent now.
 
 Two more things the driver offers are switched off, because they did not hold up
 on that printer: chain printing (the job after a chained one lost its print), and

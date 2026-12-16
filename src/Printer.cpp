@@ -233,8 +233,15 @@ QStringList lpArguments(const Spec &spec, const PageSize &page, const QString &p
     // What follows exists on some models only, and each is said outright where
     // it does: a default left alone is a default someone may have changed.
     if (queue.has(QStringLiteral("CutLabel"))) {
-        // 0 leaves the counting to AutoCut, i.e. every label or none.
-        const int counter = split ? std::min(part->cutLabel, queue.maxCutLabel()) : 0;
+        // Where every label is cut off, the count is 1, as Brother's reference
+        // has it for ESC i A ("default is 1, cut each label; 00h: the label
+        // will not be cut"). The printer cut the same with 0 - leader, half
+        // cut, label, full cut, label, seen with both on 12 mm tape - but the
+        // document is what other firmware will have been written from. A tube
+        // keeps the 0 it was tried with until 1 has been on a tube as well.
+        // Without a cut between labels the count says nothing: 0.
+        const int counter = split ? std::min(part->cutLabel, queue.maxCutLabel())
+                                  : (cutBetween && !tube ? 1 : 0);
         args << QStringLiteral("-o") << QStringLiteral("CutLabel=%1").arg(counter);
     }
     // A tube has no backing to leave whole, and prints at the standard
